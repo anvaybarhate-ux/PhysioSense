@@ -1,0 +1,86 @@
+require('dotenv').config();
+const mongoose = require('mongoose');
+const bcrypt = require('bcrypt');
+const User = require('./src/db/User');
+const Exercise = require('./src/db/Exercise');
+
+const seedData = async () => {
+  try {
+    await mongoose.connect(process.env.MONGODB_URI);
+    
+    const adminEmail = process.env.ADMIN_EMAIL;
+    const adminPassword = process.env.ADMIN_PASSWORD;
+
+    if (!adminEmail || !adminPassword) {
+      console.error('ERROR: ADMIN_EMAIL and ADMIN_PASSWORD must be set in .env to seed the admin account.');
+      process.exit(1);
+    }
+
+    // Run once after setup to create your admin login
+    let admin = await User.findOne({ email: adminEmail });
+    if (!admin) {
+      const password_hash = await bcrypt.hash(adminPassword, 10);
+      admin = new User({
+        name: 'System Admin',
+        email: adminEmail,
+        password_hash,
+        role: 'admin',
+        is_verified: true
+      });
+      await admin.save();
+      console.log(`Created Admin account (${adminEmail})`);
+    } else {
+      console.log('Admin account already exists.');
+    }
+
+    // Seed Bicep Curl
+    let curl = await Exercise.findOne({ name: 'Right Bicep Curl' });
+    if (!curl) {
+      curl = new Exercise({
+        name: 'Right Bicep Curl',
+        body_part: 'arm',
+        instructions: 'Curl your right arm up towards your shoulder.',
+        source: 'library',
+        approved_by_admin: true,
+        tracking_config: {
+          landmark_triplet: ['12', '14', '16'], // rightShoulder, rightElbow, rightWrist
+          safe_min: 30,
+          safe_max: 150,
+          phase_high_threshold: 135,
+          phase_low_threshold: 45
+        }
+      });
+      await curl.save();
+      console.log('Created Bicep Curl exercise.');
+    }
+
+    // Seed Squat
+    let squat = await Exercise.findOne({ name: 'Squat' });
+    if (!squat) {
+      squat = new Exercise({
+        name: 'Squat',
+        body_part: 'leg',
+        instructions: 'Bend your knees and lower your hips as if sitting in a chair.',
+        source: 'library',
+        approved_by_admin: true,
+        tracking_config: {
+          landmark_triplet: ['23', '25', '27'], // leftHip, leftKnee, leftAnkle
+          safe_min: 70,
+          safe_max: 175,
+          phase_high_threshold: 160,
+          phase_low_threshold: 100
+        }
+      });
+      await squat.save();
+      console.log('Created Squat exercise.');
+    }
+
+  } catch (err) {
+    console.error(err);
+  } finally {
+    await mongoose.disconnect();
+    process.exit(0);
+  }
+};
+
+seedData();

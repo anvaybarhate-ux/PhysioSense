@@ -1,0 +1,349 @@
+# memory.md — Living Build Log
+
+**Purpose:** This file is the project's persistent memory across chat sessions, tools, and even different LLMs (Claude, Antigravity, etc.). It is the single source of truth for "what has been done and what's next." If you are an AI agent starting a new session, **read this file first**, then `phase.md`, before touching any code.
+
+---
+
+## ⚠️ Rules For Updating This File (read before editing)
+
+1. **Never delete or rewrite past entries.** Always append a new entry at the top of the log (below), newest first. History is what makes this file useful — don't lose it.
+2. **Update this file immediately after finishing any meaningful unit of work** — a feature, a bug fix, a phase, or a decision. Don't batch updates or skip it "for later."
+3. Every entry must answer four things: what changed, why, what files were touched, and what should happen next.
+4. If you hit a blocker, a rejected approach, or an open question, log it under "Open Issues / Decisions Needed" — don't just leave it unresolved and unrecorded.
+5. Keep entries factual and specific (file names, function names, phase numbers) — not vague ("worked on backend"). The next agent/session should be able to resume with zero re-reading of code.
+6. When a phase (from `phase.md`) is fully complete, mark it complete here and update the "Current Status" block below.
+
+---
+
+## Entry Template (copy this for every new update)
+
+```
+### [YYYY-MM-DD] — <Short title of what was done>
+**Phase:** <Phase number/name from phase.md>
+**Done by:** <Human / Claude / Antigravity>
+
+**What changed:**
+- ...
+
+**Files touched:**
+- ...
+
+**Why / decisions made:**
+- ...
+
+**Next steps:**
+- ...
+
+**Open issues / questions:**
+- ...
+```
+
+---
+
+## 📍 Current Status (always keep this block up to date — overwrite this section only)
+
+- **Current Phase:** Phase 4 — Dashboard & Role Implementation (Admin Dashboard complete)
+- **Last worked on:** Built Admin UI (Pending Doctors, Stats, Audit Logs, Pending Library Exercises).
+- **Next up:** Phase 5 - Caregiver/Public portals.
+- **Blocking issues:** None currently
+- **Tracked Follow-up:** A doctor-facing "Pending Personal Exercises" approval view is currently missing from `DoctorDashboard.jsx`. Patients can submit personal exercises, but doctors have no UI to approve them yet. This must be built in a future cleanup pass.
+- **Note:** A styled hero component (`PhysioSenseHero.jsx`) and a cream/sage Bolt hero prototype already exist but are intentionally NOT wired into the app yet — they're parked for Phase 7
+
+---
+
+## Log (newest entries at the top)
+
+### [2026-09-10] — Phase 4: Doctor Dashboard
+**Phase:** Phase 4
+**Done by:** Antigravity
+
+**What changed:**
+- **Architecture Docs:** Corrected `landmark_triplet` to use Number types for MediaPipe indices.
+- **Backend Doctor API:** Added `/api/doctor` router with `GET /patients/all`, `GET /patients`, `POST /patients/:patientId/plan`, and `GET /patients/:patientId/trends`. Added `GET /api/exercises/approved`.
+- **Frontend Portal:** Created `DoctorDashboard` with tabs for Patient List, Patient Trends (including basic 7-day adherence calculations), and an Assign Plan Form that dynamically adds multiple exercises. 
+
+**Next steps:**
+- Proceed to Admin Views.
+
+---
+
+### [2026-09-10] — Hackathon submission scope locked (22 days)
+**Phase:** Planning
+**Done by:** Antigravity
+
+**What changed:**
+- **Hackathon Scope:** Submitting to GatewayHacks 2026 (Accessibility & Health) as a complete repo. 22 days runway.
+- **Scope Includes:** MVP + all Phase 5 differentiators: Caregiver view, Public self-guided portal, Voice coaching, Gamification, Smart Alerts, Auto Exercise Recognition (ML), PDF generation, and Video Calls (Agora).
+- **Video Calls:** Agora is a HARD requirement.
+- **ML Classifier:** Will use a SELF-RECORDED dataset (recording mode built later) to train a lightweight classifier, avoiding licensing/mismatch risk.
+- **Deployment:** Live deployment (Vercel/Render/Atlas) will happen early-mid build to catch infra bugs.
+- **Build Order:** 
+  1) Config-driven engine + squat + real auth
+  2) Doctor/admin UI + dashboards
+  3) Early deployment
+  4) Video calls
+  5) Caregiver/Public portals
+  6) Voice coaching + gamification + smart alerts
+  7) ML classifier
+  8) Demo rehearsal/Devpost
+
+---
+
+### [2026-09-09] — Pre-Phase 4 Schema Revisions
+**Phase:** Pre-Phase 4
+**Done by:** Antigravity
+
+**What changed:**
+- **Plans & Exercises:** Replaced `ExercisePlan` with `Plan` to support an `items` array of multiple exercises. Added `demo_video_url`, `source` (library/patient_submitted), and `status` to `Exercise`.
+- **Sessions:** Added `exercise_id` to the `Session` schema since a plan now has multiple exercises.
+- **Middleware:** Updated ownership middleware (`verifyPatientPlanOwnership`, `verifyDoctorPatientLink`) to target the `Plan` model. Added `verifyExerciseInPlan`.
+- **Testing 3d:** Updated `CameraView.jsx` test payload to include a hardcoded `exercise_id`.
+- **Docs:** Updated `architecture.md`, `project.md`, and `rules.md` to reflect the new structure, API contracts, and the strict rule against storing video binaries in the database.
+
+**Next steps:**
+- Proceed to Phase 4: Dashboard & Role Implementation.
+
+---
+
+### [2026-09-09] — Phase 3d (Session Logging) & Phase 3 Complete
+**Phase:** Phase 3 — Core Implementation
+**Done by:** Antigravity
+
+**What changed:**
+- **3c Fix:** Added a 350ms minimum rep duration guard to the state machine to prevent erratic/noisy tracking from counting as valid reps.
+- **Temporary Test Auth:** Created `backend/seed-user.js` to initialize a fake patient in the DB and generate a valid JWT. Hardcoded this JWT into the frontend purely as a testing shortcut for Phase 3d, intentionally avoiding building full Auth UI until Phase 4.
+- **Backend Logging:** Built `POST /api/sessions` backend route, hooking into the `verifyPatientPlanOwnership` middleware written in Phase 2.
+- **Frontend Submission:** Built the set-completion UI. It now pauses to ask for a self-reported `pain_rating` (0-10) before submitting.
+- **Derived Form Score:** The state machine now tracks if the joint ever entered the `RED` zone during a rep's lifecycle. `form_score` is computed as the percentage of perfectly safe reps.
+- **Landmark Summary:** Instead of streaming 30FPS frame data, the payload aggregates one tiny snapshot per rep: `{ rep_number, peak_flex_angle, peak_extend_angle, was_safe }` — maintaining the strictest privacy requirements while still giving the doctor analytics.
+
+**Next steps:**
+- Phase 3 is complete. The core patient camera loop is functional end-to-end.
+- Proceed to Phase 4: Dashboard & Role Implementation.
+
+---
+
+### [2026-09-09] — Phase 3b Hysteresis & Phase 3c (Rep Counter)
+**Phase:** Phase 3 — Core Implementation
+**Done by:** Antigravity
+
+**What changed:**
+- **3b Hysteresis:** Replaced strict angle comparisons with a hysteresis buffer (`±5°`) for the safe/unsafe color toggle. This eliminates red/green flickering when hovering near the 30° and 150° thresholds.
+- **3c Rep State Machine:** Built a finite state machine (`START -> EXTENDED -> FLEXED -> EXTENDED`) to count bicep curls on the right arm.
+- **Form validation:** The state machine only processes transitions if the joint remains in the `GREEN` (safe) state. Reps attempted outside safe limits are ignored.
+- **Sets Concept:** Placed a hardcoded target of 10 reps. The live counter iterates on screen, and upon reaching 10, marks the set as complete and stops counting.
+
+**Next steps:**
+- Proceed to Phase 3d: Session logging (wiring the completed session data up to the MongoDB backend).
+
+---
+
+### [2026-09-09] — Phase 3a adjustments & Phase 3b (Angle Rule Engine)
+**Phase:** Phase 3 — Core Implementation
+**Done by:** Antigravity
+
+**What changed:**
+- **3a fidelity tweaks:** Filtered the tracking to only draw primary body joints and connections (ignoring noisy face/hand data). Added EMA (Exponential Moving Average) frame smoothing to stabilize landmarks. Set visibility thresholds to hide occluded points. Mirrored the video horizontally via CSS to feel like a natural mirror. Resized canvas taking `devicePixelRatio` into account for sharp overlay rendering.
+- **3a fallback:** Added an explicit `try/catch` wrapping the GPU delegate initialization in MediaPipe. If it fails (e.g., WebGL limitations), it logs a warning and falls back to CPU automatically without breaking the view.
+- **3b joint-angle engine:** Built `calculateAngle()` for vector dot-product angle calculation. Computed left and right elbow angles dynamically from the smoothed landmarks. Set up a hardcoded safe range `(30° - 150°)` simulating a Bicep Curl.
+- **3b visual feedback:** Integrated the angle engine into the canvas rendering loop. The elbow dots dynamically turn <span style="color:green">GREEN</span> when within the safe range, and <span style="color:red">RED</span> when over-extended or over-flexed.
+
+**Next steps:**
+- Proceed to Phase 3c: Rep/set counter as a motion state machine.
+
+---
+
+### [2026-09-09] — Persistent MongoDB and Phase 3a (Camera View)
+**Phase:** Phase 3 — Core Implementation
+**Done by:** Antigravity
+
+**What changed:**
+- `mongodb-community@7.0` installed locally via Homebrew and started as a persistent background service.
+- Backend wired to use real database via `.env` `MONGODB_URI` connection.
+- Initialized React/Vite in `frontend/`.
+- Built `frontend/src/portals/patient/CameraView.jsx` combining `getUserMedia` webcam access with `@mediapipe/tasks-vision` (BlazePose).
+- Implemented unstyled canvas overlay to draw 33 landmarks over the video feed.
+- Added strict try/catch error handling for camera permissions and model loading.
+
+**Why / decisions made:**
+- Used a native Homebrew MongoDB installation rather than Docker or Atlas for immediate local persistence without browser UI setup.
+- Kept UI completely unstyled per Phase 3 rules (functional-first).
+
+**Next steps:**
+- Proceed to Phase 3b: Joint-angle rule engine (once 3a is confirmed).
+
+---
+
+### [2026-09-09] — Schema finalized and Auth middleware implemented
+**Phase:** Phase 2 — System Design
+**Done by:** Antigravity
+
+**What changed:**
+- `backend/src/db/`: Created Mongoose models (`User.js`, `Exercise.js`, `ExercisePlan.js`, `Session.js`, `AuditLog.js`). Added `is_verified` to User.
+- `backend/src/auth/middleware.js`: Built middleware for JWT auth, role checking, `requireVerifiedDoctor`, `verifyDoctorPatientLink`, `verifyPatientPlanOwnership`, and `verifyExerciseApproved`.
+- `architecture.md`: Appended the finalized API contracts outlining the specific auth/ownership rules applied to each route (including audit log pagination).
+- Ran a local MongoDB test (`mongodb-memory-server`) to verify Mongoose connectivity and model saving.
+
+**Files touched:**
+- Mongoose models, `middleware.js`, `test-db.js`, `architecture.md`, `memory.md`
+
+**Why / decisions made:**
+- Reusable middleware keeps route handlers clean and prevents authorization gaps (e.g. enforcing patient plan ownership and doctor-patient links).
+- Used `mongodb-memory-server` to confirm Mongoose configuration works without relying on a persistent local Mongo daemon for the test.
+
+**Next steps:**
+- Proceed to Phase 3: Core Implementation.
+- Build the patient camera view (webcam + MediaPipe).
+
+**Open issues / questions:**
+- None.
+
+---
+
+### [2026-09-09] — Scope decisions: Caregiver/Public deferred, Admin capped
+**Phase:** Phase 1 — Requirement Analysis
+**Done by:** Antigravity
+
+**What changed:**
+- `project.md`: Moved Caregiver and Public/General Fitness User roles to Phase 5 (post-MVP). Capped Admin analytics to basic counts (patients, doctors, weekly sessions, pending approvals).
+- `phase.md`: Moved Caregiver view from Phase 4 to Phase 5. Added Public portal to Phase 5. Updated Phase 4 exit criteria from 5 roles to 3 (Patient, Doctor, Admin).
+- `memory.md`: Logged these scope cuts/deferrals and updated the current status to Phase 2.
+
+**Files touched:**
+- `project.md`, `phase.md`, `memory.md`
+
+**Why / decisions made:**
+- Caregiver and Public roles are moved to Phase 5 to reduce MVP surface area. They are safe to defer because Caregiver is read-only against existing data, and Public reuses the existing CV engine on a generic library, meaning no core infrastructure is missing by deferring them.
+- Admin analytics is capped to basic counts to avoid a time-sink on complex aggregation charts during MVP.
+
+**Next steps:**
+- Proceed to Phase 2: System Design.
+- Draft MongoDB schemas and API contracts for review.
+
+**Open issues / questions:**
+- None.
+
+---
+
+### [2026-09-09] — Requirement analysis complete
+**Phase:** Phase 1 — Requirement Analysis
+**Done by:** Antigravity
+
+**What changed:**
+- Confirmed the 5 user roles (Patient, Doctor, Admin, Caregiver, Public) and their views.
+- Reviewed MVP features against semester prototype constraints.
+- Confirmed non-functional requirements (low-bandwidth, no-raw-video privacy).
+- Checked off remaining Phase 1 tasks in `phase.md`.
+
+**Files touched:**
+- `phase.md`, `memory.md`
+
+**Why / decisions made:**
+- Roles and non-functional requirements look sound and align with the client-side CV architecture.
+- Flagged Caregiver and Public roles as potential scope risks for a semester timeline in the conversation with the user, to be discussed with the team, but kept them in the MVP checklist for now.
+
+**Next steps:**
+- Proceed to Phase 2: System Design.
+- Finalize MongoDB schemas, write API contracts, set up dev DB.
+
+**Open issues / questions:**
+- Review potential scope reduction: can Caregiver or Public roles be shifted to Phase 5 (Differentiator Features) if time gets tight?
+
+---
+
+### [2026-09-09] — Backend stack locked: MERN (MongoDB, Express, React, Node)
+**Phase:** Phase 1 — Requirement Analysis
+**Done by:** Antigravity
+
+**What changed:**
+- `architecture.md`: Updated tech stack table to MERN, rewrote DB schema to use MongoDB collections with ObjectId references, added note about Phase 5 ML service.
+- `rules.md`: Updated allowed libraries to MERN/Mongoose, adjusted avoidance rules against mixing frameworks, updated DB error handling for Mongoose transactions/validation.
+- `phase.md`: Marked backend decision complete in Phase 1; updated Phase 2 setup steps for MongoDB/Mongoose instead of Postgres.
+- `memory.md`: Logged this stack decision and updated current status.
+
+**Files touched:**
+- `architecture.md`, `rules.md`, `phase.md`, `memory.md`
+
+**Why / decisions made:**
+- The CV pipeline is entirely client-side JS so no server-side ML need for Python.
+- One language across the stack reduces context-switching for a 3-person team.
+- MongoDB's document shape fits session/landmark data better than JSON-in-a-column on a relational DB.
+
+**Next steps:**
+- Finish remaining Phase 1 items (confirm roles, MVP checklist, non-functional requirements).
+
+**Open issues / questions:**
+- None new.
+
+---
+
+### [2026-09-09] — Initialized project skeleton
+**Phase:** Phase 0 — Documentation & Project Setup
+**Done by:** Antigravity
+
+**What changed:**
+- Initialized a git repository in the root directory.
+- Created a standard `.gitignore`.
+- Scaffolded frontend and backend skeleton directories according to `architecture.md`.
+
+**Files touched:**
+- `.gitignore`, `frontend/*`, `backend/*`, `docs/`, `phase.md`, `memory.md`
+
+**Why / decisions made:**
+- Set up the required base file structures to close out Phase 0 and prepare for Phase 1. Used blank placeholder files like `App.jsx`, `server.js`, and `main.py` just to establish the directory structure.
+
+**Next steps:**
+- Proceed to Phase 1: Requirement Analysis.
+- Need to finalize MVP scope, user roles, non-functional requirements, and choose between Node/Express or FastAPI for the backend.
+
+**Open issues / questions:**
+- Backend framework (Node/Express vs FastAPI) needs to be decided in Phase 1.
+
+---
+
+### [2026-09-09] — Build order clarified: functional-first, styling deferred to a new Phase 7
+**Phase:** Phase 0 — Documentation & Project Setup
+**Done by:** Claude (with team)
+
+**What changed:**
+- Restructured `phase.md`: inserted a new **Phase 7 — Visual Polish** (final design pass across the whole app) and renumbered the old Phase 7 (Deployment) to **Phase 8**.
+- Added a "functional first, styled last" principle to the top of `phase.md`: Phases 3–6 must use plain unstyled markup; no Tailwind/design-system polish until Phase 7.
+- Added an explicit process rule in `rules.md` (#6) telling AI agents not to add visual styling before Phase 7, with one carve-out: the pose-detection camera view and rep-counter logic in Phase 3 must be fully functional (not deferred), since MediaPipe has no server-side equivalent — only its visual styling is deferred, not its logic.
+
+**Files touched:**
+- phase.md, rules.md, memory.md
+
+**Why / decisions made:**
+- Team decided to build all backend/feature logic first and verify everything end-to-end before investing in final visual design, to avoid re-styling UI every time a feature's shape changes underneath it.
+- Explicitly excluded the camera/pose-tracking feature from "defer to later" since it's core product logic that happens to live in the browser, not decoration.
+
+**Next steps:**
+- Proceed with Phase 1 (Requirement Analysis) using this build order.
+- `PhysioSenseHero.jsx` and any other styled components already built stay parked until Phase 7 — don't wire them into the main app flow before then.
+
+**Open issues / questions:**
+- None new.
+
+---
+
+### [2026-09-08] — Initial documentation set created
+**Phase:** Phase 0 — Documentation & Project Setup
+**Done by:** Claude (with team)
+
+**What changed:**
+- Created `README.md`, `memory.md`, `project.md`, `architecture.md`, `rules.md`, `phase.md`, and a placeholder `design.md`.
+- Established the doc-reading workflow for AI agents (memory.md → phase.md → build).
+
+**Files touched:**
+- README.md, memory.md, project.md, architecture.md, rules.md, phase.md, design.md (all new)
+
+**Why / decisions made:**
+- Project will be built with Claude + Antigravity; since no single AI session can build the whole platform at once, work is broken into phases (see `phase.md`) with this file as the handoff mechanism between sessions/tools.
+
+**Next steps:**
+- Team to review docs and adjust feature scope if needed.
+- Begin Phase 1: finalize MVP scope, set up repo structure, initialize frontend/backend skeletons.
+
+**Open issues / questions:**
+- `design.md` is intentionally a placeholder — team will supply frontend design direction later.
+- Backend framework not finalized: Node.js/Express vs FastAPI (see `rules.md` — decide before Phase 2 ends).

@@ -1,0 +1,126 @@
+const express = require('express');
+const router = express.Router();
+const User = require('../db/User');
+const Plan = require('../db/Plan');
+const Session = require('../db/Session');
+const AuditLog = require('../db/AuditLog');
+const { authenticate, requireRole, requireVerifiedDoctor, verifyDoctorPatientLink, verifyExerciseApproved } = require('../auth/middleware');
+
+// Apply generic doctor auth middleware to all routes in this file
+router.use(authenticate, requireRole(['doctor']), requireVerifiedDoctor);
+
+// GET /api/doctor/patients/all
+// Fetch all registered patients for the assignment dropdown
+router.get('/patients/all', async (req, res) => {
+  try {
+    const patients = await User.find({ role: 'patient' }).select('_id name email');
+    res.json(patients);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to fetch patients' } });
+  }
+});
+
+// GET /api/doctor/patients
+// Fetch patients specifically linked to this doctor via an active plan
+router.get('/patients', async (req, res) => {
+  try {
+    // Find unique patient IDs from plans belonging to this doctor
+    const plans = await Plan.find({ doctor_id: req.user.id }).populate('patient_id', '_id name email');
+    
+    // Deduplicate patients (in case of multiple historical plans, though we replace them)
+    const patientMap = new Map();
+    plans.forEach(plan => {
+      if (plan.patient_id && !patientMap.has(plan.patient_id._id.toString())) {
+        patientMap.set(plan.patient_id._id.toString(), plan.patient_id);
+      }
+    });
+
+    res.json(Array.from(patientMap.values()));
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to fetch linked patients' } });
+  }
+});
+
+// POST /api/doctor/patients/:patientId/plan
+// Creates a new plan, replacing the old one
+router.post('/patients/:patientId/plan', verifyExerciseApproved, async (req, res) => {
+  try {
+    const { items } = req.body;
+    const patient_id = req.params.patientId;
+    const doctor_id = req.user.id;
+
+    if (!items || !Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Plan must contain at least one exercise' } });
+    }
+
+    // Fix 1: Deactivate existing active plans instead of hard deleting, and log the action
+    const existingActivePlans = await Plan.find({ doctor_id, patient_id, active: true });
+    if (existingActivePlans.length > 0) {
+      await Plan.updateMany({ doctor_id, patient_id, active: true }, { active: false });
+      
+      // Log the reassignment
+      const auditLog = new AuditLog({
+        actor_id: doctor_id,
+        action: 'reassign_plan',
+        target_type: 'Plan',
+        target_id: patient_id // Tracking the patient ID as target
+      });
+      await auditLog.save();
+    }
+
+    const newPlan = new Plan({
+      patient_id,
+      doctor_id,
+      items
+    });
+
+    await newPlan.save();
+    
+    // Log the assignment
+    const initialAuditLog = new AuditLog({
+      actor_id: doctor_id,
+      action: 'ASSIGN_PLAN',
+      target_type: 'Plan',
+      target_id: patient_id
+    });
+    await initialAuditLog.save();
+
+    res.status(201).json(newPlan);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to create plan' } });
+  }
+});
+
+// GET /api/doctor/patients/:patientId/trends
+// Fetch session history. verifyDoctorPatientLink ensures doctor can only see their own active patients.
+router.get('/patients/:patientId/trends', verifyDoctorPatientLink, async (req, res) => {
+  try {
+    // We only fetch sessions that are linked to this doctor's plan for this patient.
+    // verifyDoctorPatientLink already guarantees a plan exists between them.
+    const activePlan = await Plan.findOne({ doctor_id: req.user.id, patient_id: req.params.patientId, active: true });
+    
+    if (!activePlan) {
+      return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'No active plan' }});
+    }
+
+    const sessions = await Session.find({ 
+      patient_id: req.params.patientId,
+      plan_id: activePlan._id 
+    })
+    .populate('exercise_id', 'name')
+    .sort({ createdAt: -1 });
+
+    res.json({
+      activePlan,
+      sessions
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to fetch trends' } });
+  }
+});
+
+module.exports = router;

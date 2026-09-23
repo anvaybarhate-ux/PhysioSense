@@ -1,0 +1,3 @@
+◇ injected env (5) from .env // tip: ◈ encrypted .env [www.dotenvx.com]
+Connected to MongoDB at mongodb://127.0.0.1:27017/physiosense
+Backend server running on port 5001
