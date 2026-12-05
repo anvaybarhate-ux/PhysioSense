@@ -42,9 +42,9 @@
 
 ## 📍 Current Status (always keep this block up to date — overwrite this section only)
 
-- **Current Phase:** Phase 5 / Feature Branch `feat/explainable-breakdown` (Hardening & Verification Complete)
-- **Last worked on:** Clarified baseline metric definitions (`rom_min`/`rom_max`/`rom_mean`/`rom_sd`) in `baseline.js` and `architecture.md`, derived adaptive `phase_low`/`phase_high` thresholds, switched calibration to peak-and-valley detection, evaluated `secondary_check` at target rep phase (with lower-bound-only squat trunk angle), required `>= 3` reps for consistency, preserved `Session.form_score` vs `breakdown_score`, added server-side `validateAssessmentBreakdown`, added `Recalibrate` + active baseline date in `CameraView.jsx`, and made `seed.js` idempotent.
-- **Next up:** Review `feat/explainable-breakdown` and merge or proceed to next Phase 5 feature.
+- **Current Phase:** Phase 5 / Feature Branch `feat/voice-coaching` (Web Speech API Voice Coaching)
+- **Last worked on:** Built `frontend/src/voice/` (`cues.js` centralized multi-language cue dictionary + `voiceCoach.js` `speechSynthesis` wrapper with 4s rate limiting, single-utterance queue guard, mute toggle, unmount cancellation, and text fallback), added `cue_over`/`cue_under` overrides in `Exercise.js`, wired voice cues into `CameraView.jsx`, and added mocked `speechSynthesis` unit tests (`backend/tests/voice.test.js`).
+- **Next up:** Review `feat/voice-coaching` and proceed to next Phase 5 feature or Phase 6/7.
 - **Blocking issues:** None currently
 - **Tracked Follow-up:** Resolved: Doctor-facing "Pending Personal Exercises" approval view is now implemented in `DoctorDashboard.jsx` / `PendingPersonalExercises.jsx`.
 - **Note:** A styled hero component (`PhysioSenseHero.jsx`) and a cream/sage Bolt hero prototype already exist but are intentionally NOT wired into the app yet — they're parked for Phase 7
@@ -52,6 +52,35 @@
 ---
 
 ## Log (newest entries at the top)
+
+### [2026-12-06] — Web Speech API Voice Coaching (`feat/voice-coaching`)
+**Phase:** Phase 5 (Differentiator — Voice Coaching)
+**Done by:** Antigravity
+
+**What changed:**
+- **Cue Dictionary (`frontend/src/voice/cues.js`):** Centralized `VOICE_CUES` keyed by language (`en`) with `getUnsafeDirection` and `getCueText` supporting per-exercise `cue_over` and `cue_under` overrides in `tracking_config`.
+- **Speech Wrapper (`frontend/src/voice/voiceCoach.js`):** Implemented `createVoiceCoach` around browser `window.speechSynthesis` (no external service) with 4-second per-cue rate limiting, single-utterance queue guard (`speaking || pending`), urgent cancellation on `set_complete`, mute toggle, `cancel()` on unmount, and `onCueText` fallback when `speechSynthesis` is unavailable.
+- **Schema & UI (`backend/src/db/Exercise.js`, `frontend/src/portals/patient/CameraView.jsx`):** Added optional `cue_over` / `cue_under` to `Exercise.tracking_config`. Wired `createVoiceCoach` into `CameraView.jsx` with a `Mute Voice` / `Unmute Voice` button, visible text fallback notice when `speechSynthesis` is unavailable, `Coach Cue` display, and `cancel()` cleanup on unmount.
+- **Tests (`backend/tests/voice.test.js`):** Added 4 unit tests with mocked `speechSynthesis` covering direction-based cue selection, `cue_over`/`cue_under` overrides, 4s rate-limiting, single-utterance queue guard, `onRepCounted` interval, mute toggle, `cancel()`, and unavailable fallback (23/23 total tests passing).
+
+**Files touched:**
+- `backend/src/db/Exercise.js`
+- `backend/tests/voice.test.js`
+- `frontend/src/voice/cues.js`
+- `frontend/src/voice/voiceCoach.js`
+- `frontend/src/portals/patient/CameraView.jsx`
+- `memory.md`
+
+**Why / decisions made:**
+- Kept all cue text in `frontend/src/voice/cues.js` keyed by language code so additional languages can be added without modifying `voiceCoach.js` or `CameraView.jsx`.
+
+**Next steps:**
+- Review `feat/voice-coaching` and merge or continue to next Phase 5 feature.
+
+**Open issues / questions:**
+- None.
+
+---
 
 ### [2026-12-05] — Adaptive ROM, Calibration, Breakdown & Seed Hardening (`feat/explainable-breakdown`)
 **Phase:** Phase 5 (Hardening & Verification)

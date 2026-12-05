@@ -9,6 +9,7 @@ import {
   createRepTracker,
   getFailedCriterionMessages
 } from '../../cv-engine/repEngine';
+import { createVoiceCoach } from '../../voice/voiceCoach';
 
 const BODY_JOINTS = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
 const VISIBILITY_THRESHOLD = 0.6;
@@ -43,9 +44,18 @@ export default function CameraView() {
   const [baselineStatusMsg, setBaselineStatusMsg] = useState('');
   const [isCalibration, setIsCalibration] = useState(false);
   const [calibrationStatus, setCalibrationStatus] = useState('');
+  const [voiceMuted, setVoiceMuted] = useState(false);
+  const [voiceCueText, setVoiceCueText] = useState('');
 
   const painRatingRef = useRef(null);
   const prevLandmarksRef = useRef([]);
+  const voiceCoachRef = useRef(null);
+  if (!voiceCoachRef.current) {
+    voiceCoachRef.current = createVoiceCoach({
+      onCueText: (text) => setVoiceCueText(text)
+    });
+  }
+  const voiceAvailable = voiceCoachRef.current.isAvailable();
 
   // Tracking refs
   const jointSafeRef = useRef(true);
@@ -277,6 +287,15 @@ export default function CameraView() {
               const frameRes = tracker.processFrame(jointAngle, performance.now(), secondaryAngle);
               jointSafeRef.current = frameRes.jointSafe;
 
+              if (!isCalibrationRef.current && !frameRes.jointSafe && jointAngle !== null) {
+                voiceCoachRef.current?.onUnsafeAngle({
+                  angle: jointAngle,
+                  safeMin: frameRes.effectiveRange.safe_min,
+                  safeMax: frameRes.effectiveRange.safe_max,
+                  trackingConfig: cfg
+                });
+              }
+
               if (frameRes.justCompletedRep) {
                 repsRef.current = frameRes.reps;
                 setReps(frameRes.reps);
@@ -286,10 +305,13 @@ export default function CameraView() {
                     const summary = tracker.getSummary();
                     submitCalibration(ex._id, summary.calibrationReps);
                   } else if (!isCalibrationRef.current) {
+                    voiceCoachRef.current?.onSetComplete();
                     const summary = tracker.getSummary();
                     setSessionBreakdown(summary.assessmentBreakdown);
                     setSetComplete(true);
                   }
+                } else if (!isCalibrationRef.current) {
+                  voiceCoachRef.current?.onRepCounted(frameRes.reps);
                 }
               }
 
@@ -347,6 +369,7 @@ export default function CameraView() {
       if (requestAnimationFrameId) cancelAnimationFrame(requestAnimationFrameId);
       if (poseLandmarker) poseLandmarker.close();
       if (stream) stream.getTracks().forEach(t => t.stop());
+      voiceCoachRef.current?.cancel();
     };
   }, []);
 
@@ -459,7 +482,25 @@ export default function CameraView() {
             Recalibrate
           </button>
         )}
+        {' '}
+        <button
+          type="button"
+          onClick={() => {
+            const next = !voiceMuted;
+            setVoiceMuted(next);
+            voiceCoachRef.current?.setMuted(next);
+          }}
+        >
+          {voiceMuted ? 'Unmute Voice' : 'Mute Voice'}
+        </button>
       </div>
+
+      {!voiceAvailable && (
+        <p>Voice synthesis unavailable in this browser — showing text cues below.</p>
+      )}
+      {voiceCueText && !voiceMuted && (
+        <p><strong>Coach Cue:</strong> {voiceCueText}</p>
+      )}
 
       {baselineStatusMsg && <p>{baselineStatusMsg}</p>}
       {approvedBaseline && (
