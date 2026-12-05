@@ -12,6 +12,7 @@ const Exercise = require('../src/db/Exercise');
 const AuditLog = require('../src/db/AuditLog');
 const doctorRoutes = require('../src/routes/doctor');
 const exerciseRoutes = require('../src/routes/exercises');
+const patientRoutes = require('../src/routes/patient');
 
 describe('validateTrackingConfig unit tests', () => {
   it('accepts valid landmark_triplet and min < low < high < max', () => {
@@ -26,18 +27,40 @@ describe('validateTrackingConfig unit tests', () => {
     assert.deepEqual(res.config.landmark_triplet, ['12', '14', '16']);
   });
 
-  it('maps joint_preset to landmark_triplet', () => {
-    for (const [preset, expected] of Object.entries(JOINT_PRESETS)) {
-      const res = validateTrackingConfig({
+  it('maps joint_preset + side (left vs right) to distinct landmark_triplet indices', () => {
+    for (const [preset, sides] of Object.entries(JOINT_PRESETS)) {
+      const leftRes = validateTrackingConfig({
         joint_preset: preset,
+        side: 'left',
         safe_min: 20,
         phase_low_threshold: 40,
         phase_high_threshold: 120,
         safe_max: 160
       });
-      assert.equal(res.valid, true);
-      assert.deepEqual(res.config.landmark_triplet, expected.map(String));
+      const rightRes = validateTrackingConfig({
+        joint_preset: preset,
+        side: 'right',
+        safe_min: 20,
+        phase_low_threshold: 40,
+        phase_high_threshold: 120,
+        safe_max: 160
+      });
+      assert.equal(leftRes.valid, true);
+      assert.equal(rightRes.valid, true);
+      assert.deepEqual(leftRes.config.landmark_triplet, sides.left.map(String));
+      assert.deepEqual(rightRes.config.landmark_triplet, sides.right.map(String));
+      assert.notDeepEqual(leftRes.config.landmark_triplet, rightRes.config.landmark_triplet);
     }
+
+    const badSide = validateTrackingConfig({
+      joint_preset: 'elbow',
+      side: 'center',
+      safe_min: 20,
+      phase_low_threshold: 40,
+      phase_high_threshold: 120,
+      safe_max: 160
+    });
+    assert.equal(badSide.valid, false);
   });
 
   it('rejects missing tracking_config', () => {
@@ -128,6 +151,7 @@ describe('Pending / Approve / Reject personal exercises endpoints', () => {
     app.use(express.json());
     app.use('/api/doctor', doctorRoutes);
     app.use('/api/exercises', exerciseRoutes);
+    app.use('/api/patient', patientRoutes);
 
     await new Promise((resolve) => {
       server = app.listen(0, () => {
@@ -266,5 +290,38 @@ describe('Pending / Approve / Reject personal exercises endpoints', () => {
     const logs = await AuditLog.find({ actor_id: doctor1._id }).lean();
     assert.ok(logs.some(l => l.action === 'APPROVE_PERSONAL_EXERCISE' && l.target_id.toString() === sub1.data._id));
     assert.ok(logs.some(l => l.action === 'REJECT_PERSONAL_EXERCISE' && l.target_id.toString() === sub2.data._id));
+  });
+
+  it('carries side-aware preset landmark_triplet from approved personal exercise into GET /api/patient/plan', async () => {
+    const subLeft = await reqJson('/api/exercises/personal', 'POST', {
+      name: 'Left Knee Extension',
+      body_part: 'leg',
+      instructions: 'Extend left knee'
+    }, p1Token);
+    assert.equal(subLeft.status, 201);
+
+    const approvedLeft = await reqJson(`/api/doctor/exercises/${subLeft.data._id}/approve`, 'PATCH', {
+      tracking_config: {
+        joint_preset: 'knee',
+        side: 'left',
+        safe_min: 70,
+        phase_low_threshold: 95,
+        phase_high_threshold: 160,
+        safe_max: 175
+      }
+    }, d1Token);
+    assert.equal(approvedLeft.status, 200);
+    assert.deepEqual(approvedLeft.data.tracking_config.landmark_triplet, ['23', '25', '27']);
+
+    const assignRes = await reqJson(`/api/doctor/patients/${patient1._id}/plan`, 'POST', {
+      items: [{ exercise_id: subLeft.data._id, sets: 3, reps: 12, frequency: 'daily' }]
+    }, d1Token);
+    assert.equal(assignRes.status, 201);
+
+    const planRes = await reqJson('/api/patient/plan', 'GET', null, p1Token);
+    assert.equal(planRes.status, 200);
+    assert.equal(planRes.data.items.length, 1);
+    assert.equal(planRes.data.items[0].exercise_id._id, subLeft.data._id);
+    assert.deepEqual(planRes.data.items[0].exercise_id.tracking_config.landmark_triplet, ['23', '25', '27']);
   });
 });

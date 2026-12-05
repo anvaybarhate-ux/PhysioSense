@@ -1,14 +1,32 @@
 const JOINT_PRESETS = {
-  elbow: [12, 14, 16],     // rightShoulder, rightElbow, rightWrist
-  knee: [23, 25, 27],      // leftHip, leftKnee, leftAnkle
-  shoulder: [24, 12, 14],  // rightHip, rightShoulder, rightElbow
-  hip: [12, 24, 26]        // rightShoulder, rightHip, rightKnee
+  elbow: {
+    left: [11, 13, 15],   // leftShoulder, leftElbow, leftWrist
+    right: [12, 14, 16]   // rightShoulder, rightElbow, rightWrist
+  },
+  knee: {
+    left: [23, 25, 27],   // leftHip, leftKnee, leftAnkle
+    right: [24, 26, 28]   // rightHip, rightKnee, rightAnkle
+  },
+  shoulder: {
+    left: [23, 11, 13],   // leftHip, leftShoulder, leftElbow
+    right: [24, 12, 14]   // rightHip, rightShoulder, rightElbow
+  },
+  hip: {
+    left: [11, 23, 25],   // leftShoulder, leftHip, leftKnee
+    right: [12, 24, 26]   // rightShoulder, rightHip, rightKnee
+  }
 };
+
+function getPresetTriplet(jointPreset, side = 'right') {
+  if (!JOINT_PRESETS[jointPreset]) return null;
+  if (side !== 'left' && side !== 'right') return null;
+  return JOINT_PRESETS[jointPreset][side];
+}
 
 /**
  * Validates and normalizes tracking_config for an exercise.
  * Requires: safe_min < phase_low_threshold < phase_high_threshold < safe_max,
- * all within [0, 180], and a valid 3-landmark MediaPipe triplet (or joint_preset).
+ * all within [0, 180], and a valid 3-landmark MediaPipe triplet (or joint_preset + side).
  * Returns { valid: true, config } or { valid: false, error }.
  */
 function validateTrackingConfig(input) {
@@ -16,9 +34,14 @@ function validateTrackingConfig(input) {
     return { valid: false, error: 'tracking_config is required' };
   }
 
+  if (input.side !== undefined && input.side !== 'left' && input.side !== 'right') {
+    return { valid: false, error: 'side must be "left" or "right"' };
+  }
+
   let triplet = input.landmark_triplet;
   if ((!Array.isArray(triplet) || triplet.length === 0) && input.joint_preset) {
-    triplet = JOINT_PRESETS[input.joint_preset];
+    const side = input.side || 'right';
+    triplet = getPresetTriplet(input.joint_preset, side);
   }
 
   if (!Array.isArray(triplet) || triplet.length !== 3) {
@@ -65,5 +88,6 @@ function validateTrackingConfig(input) {
 
 module.exports = {
   JOINT_PRESETS,
+  getPresetTriplet,
   validateTrackingConfig
 };

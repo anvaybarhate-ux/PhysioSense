@@ -164,6 +164,41 @@ async function runTest() {
     );
     if (!planLog) throw new Error("Audit log missing assign_plan entry for this doctor/plan");
 
+    console.log('11. Personal Exercise Flow (Side = Left)');
+    const personalEx = await fetchAPI('/exercises/personal', 'POST', {
+      name: `Left Bicep Curl ${timestamp}`,
+      body_part: 'arm',
+      instructions: 'Curl your left arm'
+    }, pToken);
+
+    const approvedPersonal = await fetchAPI(`/doctor/exercises/${personalEx._id}/approve`, 'PATCH', {
+      tracking_config: {
+        joint_preset: 'elbow',
+        side: 'left',
+        safe_min: 30,
+        phase_low_threshold: 45,
+        phase_high_threshold: 135,
+        safe_max: 150
+      }
+    }, dToken);
+    if (JSON.stringify(approvedPersonal.tracking_config.landmark_triplet) !== JSON.stringify(['11', '13', '15'])) {
+      throw new Error(`Expected left elbow triplet ['11','13','15'], got ${JSON.stringify(approvedPersonal.tracking_config.landmark_triplet)}`);
+    }
+
+    await fetchAPI(`/doctor/patients/${pId}/plan`, 'POST', {
+      items: [{ exercise_id: personalEx._id, sets: 2, reps: 8, frequency: 'daily' }]
+    }, dToken);
+
+    const updatedPlan = await fetchAPI('/patient/plan', 'GET', null, pToken);
+    const returnedEx = updatedPlan.items?.[0]?.exercise_id;
+    if (!returnedEx || returnedEx._id !== personalEx._id) {
+      throw new Error('Patient plan did not return the assigned personal exercise');
+    }
+    if (JSON.stringify(returnedEx.tracking_config.landmark_triplet) !== JSON.stringify(['11', '13', '15'])) {
+      throw new Error(`Patient plan returned wrong landmark_triplet: ${JSON.stringify(returnedEx.tracking_config.landmark_triplet)}`);
+    }
+    console.log('   -> Personal exercise approved with side=left and returned in patient plan with triplet [11, 13, 15]');
+
     console.log('ALL TESTS PASSED! FULL FLOW WORKS LOCALLY!');
   } catch (err) {
     console.error('TEST FAILED:', err.message);

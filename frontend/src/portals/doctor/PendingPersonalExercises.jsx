@@ -3,10 +3,10 @@ import { useAuth } from '../../context/AuthContext';
 import { API_BASE_URL } from '../../config/api';
 
 const JOINT_PRESETS = {
-  elbow: [12, 14, 16],
-  knee: [23, 25, 27],
-  shoulder: [24, 12, 14],
-  hip: [12, 24, 26]
+  elbow: { left: [11, 13, 15], right: [12, 14, 16] },
+  knee: { left: [23, 25, 27], right: [24, 26, 28] },
+  shoulder: { left: [23, 11, 13], right: [24, 12, 14] },
+  hip: { left: [11, 23, 25], right: [12, 24, 26] }
 };
 
 export default function PendingPersonalExercises() {
@@ -32,6 +32,7 @@ export default function PendingPersonalExercises() {
       data.forEach(ex => {
         initial[ex._id] = {
           joint_preset: 'elbow',
+          side: 'right',
           safe_min: '30',
           phase_low_threshold: '45',
           phase_high_threshold: '135',
@@ -64,7 +65,9 @@ export default function PendingPersonalExercises() {
     setMessage('');
     const cfg = formState[id];
     const tracking_config = {
-      landmark_triplet: JOINT_PRESETS[cfg.joint_preset],
+      joint_preset: cfg.joint_preset,
+      side: cfg.side,
+      landmark_triplet: JOINT_PRESETS[cfg.joint_preset][cfg.side],
       safe_min: Number(cfg.safe_min),
       phase_low_threshold: Number(cfg.phase_low_threshold),
       phase_high_threshold: Number(cfg.phase_high_threshold),
@@ -142,12 +145,23 @@ export default function PendingPersonalExercises() {
                     value={state.joint_preset}
                     onChange={e => updateField(ex._id, 'joint_preset', e.target.value)}
                   >
-                    <option value="elbow">Elbow (12, 14, 16)</option>
-                    <option value="knee">Knee (23, 25, 27)</option>
-                    <option value="shoulder">Shoulder (24, 12, 14)</option>
-                    <option value="hip">Hip (12, 24, 26)</option>
+                    <option value="elbow">Elbow</option>
+                    <option value="knee">Knee</option>
+                    <option value="shoulder">Shoulder</option>
+                    <option value="hip">Hip</option>
+                  </select>
+                </label>{' '}
+                <label>
+                  Side:{' '}
+                  <select
+                    value={state.side}
+                    onChange={e => updateField(ex._id, 'side', e.target.value)}
+                  >
+                    <option value="left">Left</option>
+                    <option value="right">Right</option>
                   </select>
                 </label>
+                <span> ({(JOINT_PRESETS[state.joint_preset]?.[state.side] || []).join(', ')})</span>
                 <br />
                 <label>
                   Safe Min:{' '}

@@ -43,7 +43,7 @@
 ## 📍 Current Status (always keep this block up to date — overwrite this section only)
 
 - **Current Phase:** Phase 4 — Dashboard & Role Implementation (Day 1 Stabilization Complete)
-- **Last worked on:** Verified full end-to-end patient/doctor/admin loop (`test-flow.js`), built Doctor "Pending Personal Exercises" approval/rejection workflow + patient submission form, scoped approved personal exercises strictly to the submitting patient, and added unit tests (`backend/tests/personalExercises.test.js`).
+- **Last worked on:** Added `left`/`right` side-aware joint presets (`elbow`, `knee`, `shoulder`, `hip`) in `trackingConfig.js` and `PendingPersonalExercises.jsx`, added side-aware unit/integration tests in `backend/tests/personalExercises.test.js`, and extended `test-flow.js` to verify personal exercise approval with `side=left` flows into `GET /api/patient/plan`.
 - **Next up:** Review `stabilize/day1` checkpoint, then proceed to Phase 5 (Caregiver/Public portals & differentiators) or Phase 6/7 as prioritized.
 - **Blocking issues:** None currently
 - **Tracked Follow-up:** Resolved: Doctor-facing "Pending Personal Exercises" approval view is now implemented in `DoctorDashboard.jsx` / `PendingPersonalExercises.jsx`.
@@ -52,6 +52,33 @@
 ---
 
 ## Log (newest entries at the top)
+
+### [2026-12-05] — Day 1 Fix: Side-Aware Joint Presets
+**Phase:** Phase 4 (Stabilization Checkpoint)
+**Done by:** Antigravity
+
+**What changed:**
+- **Side-Aware Presets (`backend/src/utils/trackingConfig.js`):** Expanded `JOINT_PRESETS` (`elbow`, `knee`, `shoulder`, `hip`) to map both `left` and `right` sides to their respective MediaPipe BlazePose landmark triplets (`getPresetTriplet(jointPreset, side)`), updated `validateTrackingConfig` to validate `side` (`'left' | 'right'`, defaulting to `'right'` when omitted), and preserved direct `landmark_triplet` compatibility so existing `Right Bicep Curl` and `Squat` exercises work unchanged.
+- **Doctor Approve UI (`frontend/src/portals/doctor/PendingPersonalExercises.jsx`):** Added a `Side` (`left` / `right`) selector next to `Joint Preset`, sending `joint_preset`, `side`, and the corresponding `landmark_triplet` on approval.
+- **Tests (`backend/tests/personalExercises.test.js`, `test-flow.js`):** Added unit test verifying `left` and `right` presets produce distinct landmark indices (and invalid `side` fails), plus integration test verifying an approved personal exercise with `side: 'left'` carries its triplet into `GET /api/patient/plan`. Extended `test-flow.js` with step 11 (personal exercise submit → approve with `side: 'left'` → assign → verify in `GET /api/patient/plan`).
+
+**Files touched:**
+- `backend/src/utils/trackingConfig.js`
+- `frontend/src/portals/doctor/PendingPersonalExercises.jsx`
+- `backend/tests/personalExercises.test.js`
+- `test-flow.js`
+- `memory.md`
+
+**Why / decisions made:**
+- Defaulted omitted `side` to `'right'` in `validateTrackingConfig` when `joint_preset` is used, while rejecting any non-`left`/`right` value, keeping backward compatibility.
+
+**Next steps:**
+- Review `stabilize/day1` branch and merge or proceed to Phase 5.
+
+**Open issues / questions:**
+- None.
+
+---
 
 ### [2026-12-05] — Day 1 Stabilization: Full-Loop Verification & Pending Personal Exercises
 **Phase:** Phase 4 (Stabilization Checkpoint)
