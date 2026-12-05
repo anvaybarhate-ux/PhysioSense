@@ -110,6 +110,16 @@ const verifyExerciseApproved = async (req, res, next) => {
     if (unapproved.length > 0) {
       return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Cannot assign unapproved exercises' } });
     }
+
+    // Personal exercises are scoped to the submitting patient only
+    if (req.params.patientId) {
+      const wrongPatient = exercises.filter(
+        ex => ex.source === 'patient_submitted' && ex.submitted_by_patient_id?.toString() !== req.params.patientId
+      );
+      if (wrongPatient.length > 0) {
+        return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Cannot assign another patient\'s personal exercise' } });
+      }
+    }
     next();
   } catch (error) {
     res.status(500).json({ error: { code: 'SERVER_ERROR', message: error.message } });

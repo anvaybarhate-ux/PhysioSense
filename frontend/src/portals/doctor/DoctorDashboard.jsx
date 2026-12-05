@@ -2,9 +2,10 @@ import React, { useState } from 'react';
 import PatientList from './PatientList';
 import PatientTrends from './PatientTrends';
 import PlanAssignmentForm from './PlanAssignmentForm';
+import PendingPersonalExercises from './PendingPersonalExercises';
 
 export default function DoctorDashboard() {
-  const [activeTab, setActiveTab] = useState('patients'); // 'patients', 'trends', 'assign'
+  const [activeTab, setActiveTab] = useState('patients'); // 'patients', 'trends', 'assign', 'pending_exercises'
   const [selectedPatientId, setSelectedPatientId] = useState(null);
 
   const handleSelectPatientForTrends = (patientId) => {
@@ -28,6 +29,12 @@ export default function DoctorDashboard() {
         >
           Assign New Plan
         </button>
+        <button 
+          onClick={() => setActiveTab('pending_exercises')}
+          style={{ fontWeight: activeTab === 'pending_exercises' ? 'bold' : 'normal' }}
+        >
+          Pending Personal Exercises
+        </button>
         {selectedPatientId && (
           <button 
             onClick={() => setActiveTab('trends')}
@@ -44,6 +51,9 @@ export default function DoctorDashboard() {
         )}
         {activeTab === 'assign' && (
           <PlanAssignmentForm onSuccess={() => setActiveTab('patients')} />
+        )}
+        {activeTab === 'pending_exercises' && (
+          <PendingPersonalExercises />
         )}
         {activeTab === 'trends' && selectedPatientId && (
           <PatientTrends patientId={selectedPatientId} />

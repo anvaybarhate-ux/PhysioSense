@@ -70,6 +70,23 @@ async function runTest() {
     const pToken = pLogin.token;
     const pId = pLogin.user.id;
 
+    console.log('5c. Verify Patient Sees No Plan Before Assignment');
+    let noPlan404 = false;
+    try {
+      await fetchAPI('/patient/plan', 'GET', null, pToken);
+    } catch (e) {
+      if (e.message.includes('No active plan found') || e.message.includes('NOT_FOUND')) {
+        noPlan404 = true;
+      }
+    }
+    if (!noPlan404) throw new Error('Expected 404 for patient with no plan');
+
+    console.log('5d. Verify Doctor Sees New Patient in /doctor/patients/all');
+    const allPatients = await fetchAPI('/doctor/patients/all', 'GET', null, dToken);
+    if (!allPatients.some(p => p._id === pId)) {
+      throw new Error('Newly registered patient not visible in /doctor/patients/all');
+    }
+
     console.log('Fetching Approved Exercises');
     const exRes = await fetchAPI('/exercises/approved', 'GET', null, dToken);
     const curl = exRes.find(e => e.name === 'Right Bicep Curl');
@@ -77,27 +94,39 @@ async function runTest() {
     if (!curl || !squat) throw new Error("Missing curl or squat in DB");
 
     console.log('6. Doctor Assigns Plan (Only Bicep Curl)');
-    await fetchAPI(`/doctor/patients/${pId}/plan`, 'POST', {
+    const assignedPlan = await fetchAPI(`/doctor/patients/${pId}/plan`, 'POST', {
       items: [
         { exercise_id: curl._id, sets: 3, reps: 10, frequency: "daily" }
       ]
     }, dToken);
 
+    console.log('7. Verify Patient Sees ONLY Assigned Exercise (GET /api/patient/plan)');
+    const patientPlan = await fetchAPI('/patient/plan', 'GET', null, pToken);
+    if (!patientPlan || !Array.isArray(patientPlan.items) || patientPlan.items.length !== 1) {
+      throw new Error(`Expected exactly 1 exercise in patient plan, got ${patientPlan?.items?.length}`);
+    }
+    const assignedExId = patientPlan.items[0].exercise_id._id || patientPlan.items[0].exercise_id;
+    if (assignedExId !== curl._id) {
+      throw new Error(`Expected assigned exercise ${curl._id}, got ${assignedExId}`);
+    }
+
     console.log('8. Patient Submits Sessions');
-    console.log(' - Submitting Bicep Curl (Expect Success)');
+    console.log(' - Submitting Bicep Curl with plan_id (Expect Success)');
     await fetchAPI('/sessions', 'POST', {
+      plan_id: patientPlan._id,
       exercise_id: curl._id,
       reps_completed: 10,
       pain_rating: 2,
       form_score: 85,
       duration_seconds: 60,
-      landmark_summary: [{ rep_number: 1 }]
+      landmark_summary: [{ rep_number: 1, peak_flex_angle: 40, peak_extend_angle: 145, was_safe: true }]
     }, pToken);
 
     console.log(' - Submitting Squat (Expect Rejection)');
     let rejected = false;
     try {
       await fetchAPI('/sessions', 'POST', {
+        plan_id: patientPlan._id,
         exercise_id: squat._id,
         reps_completed: 12,
         pain_rating: 1,
@@ -121,11 +150,19 @@ async function runTest() {
     if (!trends || !trends.sessions || trends.sessions.length < 1) {
         throw new Error("Trends not showing the session");
     }
+    const loggedSession = trends.sessions.find(s => (s.exercise_id?._id || s.exercise_id) === curl._id && s.reps_completed === 10);
+    if (!loggedSession) {
+      throw new Error("Trends missing the submitted Bicep Curl session");
+    }
 
     console.log('10. Admin Views Audit Logs');
     const logs = await fetchAPI('/admin/audit-logs', 'GET', null, aToken);
-    const planLog = logs.data.find(l => l.action === 'assign_plan' || l.action === 'ASSIGN_PLAN');
-    if (!planLog) throw new Error("Audit log missing ASSIGN_PLAN entry");
+    const planLog = logs.data.find(l =>
+      (l.action === 'assign_plan' || l.action === 'ASSIGN_PLAN') &&
+      (l.actor_id?._id === dId || l.actor_id === dId) &&
+      (l.target_id === assignedPlan._id || l.target_id === pId)
+    );
+    if (!planLog) throw new Error("Audit log missing assign_plan entry for this doctor/plan");
 
     console.log('ALL TESTS PASSED! FULL FLOW WORKS LOCALLY!');
   } catch (err) {

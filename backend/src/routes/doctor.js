@@ -3,7 +3,9 @@ const router = express.Router();
 const User = require('../db/User');
 const Plan = require('../db/Plan');
 const Session = require('../db/Session');
+const Exercise = require('../db/Exercise');
 const AuditLog = require('../db/AuditLog');
+const { validateTrackingConfig } = require('../utils/trackingConfig');
 const { authenticate, requireRole, requireVerifiedDoctor, verifyDoctorPatientLink, verifyExerciseApproved } = require('../auth/middleware');
 
 // Apply generic doctor auth middleware to all routes in this file
@@ -120,6 +122,116 @@ router.get('/patients/:patientId/trends', verifyDoctorPatientLink, async (req, r
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to fetch trends' } });
+  }
+});
+
+// GET /api/doctor/exercises/pending
+// Patient-submitted exercises with status 'pending' from THIS doctor's active patients only
+router.get('/exercises/pending', async (req, res) => {
+  try {
+    const patientIds = await Plan.distinct('patient_id', { doctor_id: req.user.id, active: true });
+    const pendingExercises = await Exercise.find({
+      source: 'patient_submitted',
+      status: 'pending',
+      submitted_by_patient_id: { $in: patientIds }
+    }).populate('submitted_by_patient_id', 'name email');
+
+    res.json(pendingExercises);
+  } catch (error) {
+    console.error('Fetch pending personal exercises error:', error);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to fetch pending personal exercises' } });
+  }
+});
+
+// PATCH /api/doctor/exercises/:exerciseId/approve
+// Doctor sets tracking_config (+ optional demo_video_url) and approves a patient's personal exercise
+router.patch('/exercises/:exerciseId/approve', async (req, res) => {
+  try {
+    const exercise = await Exercise.findById(req.params.exerciseId);
+    if (!exercise || exercise.source !== 'patient_submitted') {
+      return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Personal exercise not found' } });
+    }
+    if (exercise.status !== 'pending') {
+      return res.status(400).json({ error: { code: 'BAD_REQUEST', message: `Exercise is already ${exercise.status}` } });
+    }
+
+    const link = await Plan.findOne({
+      doctor_id: req.user.id,
+      patient_id: exercise.submitted_by_patient_id,
+      active: true
+    });
+    if (!link) {
+      return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Not authorized to review exercises for this patient' } });
+    }
+
+    const validation = validateTrackingConfig(req.body.tracking_config);
+    if (!validation.valid) {
+      return res.status(400).json({ error: { code: 'BAD_REQUEST', message: validation.error } });
+    }
+
+    exercise.tracking_config = validation.config;
+    if (typeof req.body.demo_video_url === 'string' && req.body.demo_video_url.trim()) {
+      exercise.demo_video_url = req.body.demo_video_url.trim();
+    }
+    exercise.status = 'approved';
+    exercise.approved_by_doctor_id = req.user.id;
+    await exercise.save();
+
+    await AuditLog.create({
+      actor_id: req.user.id,
+      action: 'APPROVE_PERSONAL_EXERCISE',
+      target_type: 'Exercise',
+      target_id: exercise._id
+    });
+
+    res.json(exercise);
+  } catch (error) {
+    console.error('Approve personal exercise error:', error);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to approve personal exercise' } });
+  }
+});
+
+// PATCH /api/doctor/exercises/:exerciseId/reject
+// Doctor rejects a patient's personal exercise with a reason
+router.patch('/exercises/:exerciseId/reject', async (req, res) => {
+  try {
+    const { reason } = req.body;
+    if (!reason || typeof reason !== 'string' || !reason.trim()) {
+      return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Rejection reason is required' } });
+    }
+
+    const exercise = await Exercise.findById(req.params.exerciseId);
+    if (!exercise || exercise.source !== 'patient_submitted') {
+      return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Personal exercise not found' } });
+    }
+    if (exercise.status !== 'pending') {
+      return res.status(400).json({ error: { code: 'BAD_REQUEST', message: `Exercise is already ${exercise.status}` } });
+    }
+
+    const link = await Plan.findOne({
+      doctor_id: req.user.id,
+      patient_id: exercise.submitted_by_patient_id,
+      active: true
+    });
+    if (!link) {
+      return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Not authorized to review exercises for this patient' } });
+    }
+
+    exercise.status = 'rejected';
+    exercise.rejection_reason = reason.trim();
+    await exercise.save();
+
+    await AuditLog.create({
+      actor_id: req.user.id,
+      action: 'REJECT_PERSONAL_EXERCISE',
+      target_type: 'Exercise',
+      target_id: exercise._id
+    });
+
+    res.json(exercise);
+  } catch (error) {
+    console.error('Reject personal exercise error:', error);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to reject personal exercise' } });
   }
 });
 

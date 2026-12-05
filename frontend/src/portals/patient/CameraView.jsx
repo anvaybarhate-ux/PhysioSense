@@ -61,6 +61,7 @@ export default function CameraView() {
   const currentRepSafeRef = useRef(true);
   const currentRepAnglesRef = useRef({ min: 180, max: 0 });
   const landmarkSummaryRef = useRef([]);
+  const statusTextRef = useRef(null);
 
   // Store selected exercise ref to access inside requestAnimationFrame closure
   const selectedExRef = useRef(null);
@@ -80,23 +81,31 @@ export default function CameraView() {
     currentRepAnglesRef.current = { min: 180, max: 0 };
   }, [selectedExerciseId, exercises]);
 
-  // Load exercises on mount
+  const [activePlan, setActivePlan] = useState(null);
+  const [noPlanMsg, setNoPlanMsg] = useState(false);
+
+  // Load active plan on mount
   useEffect(() => {
-    const loadExercises = async () => {
+    const loadPlan = async () => {
       try {
-        const res = await fetch(`${API_BASE_URL}/api/exercises`, {
+        const res = await fetch(`${API_BASE_URL}/api/patient/plan`, {
           headers: { 'Authorization': `Bearer ${token}` }
         });
         if (res.ok) {
-          const data = await res.json();
-          setExercises(data);
-          if (data.length > 0) setSelectedExerciseId(data[0]._id);
+          const plan = await res.json();
+          setActivePlan(plan);
+          // plan.items contains { exercise_id: { _id, name, tracking_config }, sets, reps, frequency }
+          const planExercises = plan.items.map(item => item.exercise_id);
+          setExercises(planExercises);
+          if (planExercises.length > 0) setSelectedExerciseId(planExercises[0]._id);
+        } else if (res.status === 404) {
+          setNoPlanMsg(true);
         }
       } catch (e) {
-        console.error("Failed to fetch exercises", e);
+        console.error("Failed to fetch plan", e);
       }
     };
-    if (token) loadExercises();
+    if (token) loadPlan();
   }, [token]);
 
   useEffect(() => {
@@ -291,6 +300,19 @@ export default function CameraView() {
                   canvasCtx.stroke();
                 }
               }
+              
+              if (statusTextRef.current) {
+                if (jointAngle === null) {
+                  statusTextRef.current.innerText = "Form: Waiting...";
+                  statusTextRef.current.style.color = "gray";
+                } else if (jointSafeRef.current) {
+                  statusTextRef.current.innerText = "Form: Safe";
+                  statusTextRef.current.style.color = "green";
+                } else {
+                  statusTextRef.current.innerText = "Form: Adjust position";
+                  statusTextRef.current.style.color = "red";
+                }
+              }
             }
           } else {
              prevLandmarksRef.current = [];
@@ -326,7 +348,7 @@ export default function CameraView() {
     const formScore = Math.round((safeRepsCountRef.current / repsRef.current) * 100) || 0;
 
     const payload = {
-      plan_id: null,
+      plan_id: activePlan?._id || null,
       exercise_id: selectedExerciseId,
       reps_completed: repsRef.current,
       form_score: formScore,
@@ -353,6 +375,17 @@ export default function CameraView() {
     }
   };
 
+  if (noPlanMsg) {
+    return (
+      <div style={{ padding: '20px' }}>
+        <h2>Live Pose Detection & Tracking</h2>
+        <p style={{ color: '#666', fontSize: '18px' }}>
+          No exercise plan assigned yet — check back after your doctor assigns one.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div>
       <h2>Live Pose Detection & Tracking</h2>
@@ -378,6 +411,7 @@ export default function CameraView() {
         <div style={{ padding: '20px', border: '2px solid #ccc', minWidth: '250px' }}>
           <h3>Rep Counter</h3>
           <h1 style={{ fontSize: '48px', margin: '10px 0' }}>{reps} / {TARGET_REPS}</h1>
+          <div style={{ fontSize: '18px', fontWeight: 'bold' }} ref={statusTextRef}>Form: Waiting...</div>
           
           {setComplete && (
             <div style={{ marginTop: '20px' }}>

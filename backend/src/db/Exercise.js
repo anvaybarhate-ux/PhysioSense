@@ -29,6 +29,7 @@ const ExerciseSchema = new mongoose.Schema({
     default: function() { return this.source === 'library' ? 'approved' : 'pending'; }
   },
   approved_by_doctor_id: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  rejection_reason: { type: String },
   
   approved_by_admin: { type: Boolean, default: false } // For global library
 });

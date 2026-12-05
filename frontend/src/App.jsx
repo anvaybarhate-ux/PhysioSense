@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import CameraView from './portals/patient/CameraView.jsx';
+import SubmitPersonalExercise from './portals/patient/SubmitPersonalExercise.jsx';
 import AuthPortal from './portals/AuthPortal.jsx';
 import DoctorDashboard from './portals/doctor/DoctorDashboard.jsx';
 import AdminDashboard from './portals/admin/AdminDashboard.jsx';
@@ -6,6 +8,7 @@ import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 
 function AppContent() {
   const { user, logout } = useAuth();
+  const [patientTab, setPatientTab] = useState('camera');
 
   if (!user) {
     return (
@@ -32,9 +35,22 @@ function AppContent() {
         Doctor/Admin views aren't built yet, so just show a placeholder.
       */}
       {user.role === 'patient' ? (
-        <CameraView />
+        <div>
+          <div style={{ padding: '10px' }}>
+            <button onClick={() => setPatientTab('camera')}>Workout Camera</button>{' '}
+            <button onClick={() => setPatientTab('personal')}>Submit Personal Exercise</button>
+          </div>
+          {patientTab === 'camera' ? <CameraView /> : <SubmitPersonalExercise />}
+        </div>
       ) : user.role === 'doctor' ? (
-        <DoctorDashboard />
+        user.is_verified ? <DoctorDashboard /> : (
+          <div style={{ padding: '20px' }}>
+            <h2>Doctor Dashboard</h2>
+            <p style={{ color: 'orange', fontWeight: 'bold' }}>
+              Your account is currently pending verification by an administrator. You will gain access to patients once verified.
+            </p>
+          </div>
+        )
       ) : user.role === 'admin' ? (
         <AdminDashboard />
       ) : (

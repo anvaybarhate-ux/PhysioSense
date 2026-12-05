@@ -42,16 +42,55 @@
 
 ## 📍 Current Status (always keep this block up to date — overwrite this section only)
 
-- **Current Phase:** Phase 4 — Dashboard & Role Implementation (Admin Dashboard complete)
-- **Last worked on:** Built Admin UI (Pending Doctors, Stats, Audit Logs, Pending Library Exercises).
-- **Next up:** Phase 5 - Caregiver/Public portals.
+- **Current Phase:** Phase 4 — Dashboard & Role Implementation (Day 1 Stabilization Complete)
+- **Last worked on:** Verified full end-to-end patient/doctor/admin loop (`test-flow.js`), built Doctor "Pending Personal Exercises" approval/rejection workflow + patient submission form, scoped approved personal exercises strictly to the submitting patient, and added unit tests (`backend/tests/personalExercises.test.js`).
+- **Next up:** Review `stabilize/day1` checkpoint, then proceed to Phase 5 (Caregiver/Public portals & differentiators) or Phase 6/7 as prioritized.
 - **Blocking issues:** None currently
-- **Tracked Follow-up:** A doctor-facing "Pending Personal Exercises" approval view is currently missing from `DoctorDashboard.jsx`. Patients can submit personal exercises, but doctors have no UI to approve them yet. This must be built in a future cleanup pass.
+- **Tracked Follow-up:** Resolved: Doctor-facing "Pending Personal Exercises" approval view is now implemented in `DoctorDashboard.jsx` / `PendingPersonalExercises.jsx`.
 - **Note:** A styled hero component (`PhysioSenseHero.jsx`) and a cream/sage Bolt hero prototype already exist but are intentionally NOT wired into the app yet — they're parked for Phase 7
 
 ---
 
 ## Log (newest entries at the top)
+
+### [2026-12-05] — Day 1 Stabilization: Full-Loop Verification & Pending Personal Exercises
+**Phase:** Phase 4 (Stabilization Checkpoint)
+**Done by:** Antigravity
+
+**What changed:**
+- **Full-Loop Verification (`test-flow.js`):** Extended `test-flow.js` to verify patient sees 404 before plan assignment, doctor sees newly registered patient in `/api/doctor/patients/all`, patient sees ONLY assigned exercise via `GET /api/patient/plan`, session submission uses `plan_id`, unassigned exercise is rejected by `verifyExerciseInPlan`, session appears in doctor trends, and `ASSIGN_PLAN` audit log is recorded.
+- **Personal Exercise Submission & Scoping:** Added `POST /api/exercises/personal` for patients (`backend/src/routes/exercises.js`) and minimal unstyled `SubmitPersonalExercise.jsx` wired into `App.jsx` under a patient tab toggle. Updated `GET /api/exercises/approved` to only include approved `patient_submitted` exercises when `?patientId=` matches `submitted_by_patient_id`, and updated `verifyExerciseApproved` (`backend/src/auth/middleware.js`) to block cross-patient personal exercise assignment.
+- **Doctor Pending Personal Exercises:** Added `GET /api/doctor/exercises/pending`, `PATCH /api/doctor/exercises/:exerciseId/approve`, and `PATCH /api/doctor/exercises/:exerciseId/reject` in `backend/src/routes/doctor.js`, with ownership checks against active plans and audit logging (`APPROVE_PERSONAL_EXERCISE`, `REJECT_PERSONAL_EXERCISE`). Added `rejection_reason` to `Exercise.js`.
+- **Tracking Config Validation:** Created `backend/src/utils/trackingConfig.js` with joint presets (`elbow`, `knee`, `shoulder`, `hip`) and strict `safe_min < phase_low_threshold < phase_high_threshold < safe_max` validation within `0..180`.
+- **Doctor UI:** Added `PendingPersonalExercises.jsx` and wired it into `DoctorDashboard.jsx`. Updated `PlanAssignmentForm.jsx` to reload `/api/exercises/approved?patientId=...` when the selected patient changes.
+- **Tests:** Added `backend/tests/personalExercises.test.js` (7 tests covering `validateTrackingConfig` and pending/approve/reject/scoping endpoints using `node --test` and `mongodb-memory-server`).
+
+**Files touched:**
+- `test-flow.js`
+- `backend/package.json`
+- `backend/src/db/Exercise.js`
+- `backend/src/auth/middleware.js`
+- `backend/src/utils/trackingConfig.js`
+- `backend/src/routes/exercises.js`
+- `backend/src/routes/doctor.js`
+- `backend/tests/personalExercises.test.js`
+- `frontend/src/App.jsx`
+- `frontend/src/portals/patient/SubmitPersonalExercise.jsx`
+- `frontend/src/portals/doctor/DoctorDashboard.jsx`
+- `frontend/src/portals/doctor/PendingPersonalExercises.jsx`
+- `frontend/src/portals/doctor/PlanAssignmentForm.jsx`
+
+**Why / decisions made:**
+- Used Node's built-in `node --test` runner with existing `mongodb-memory-server` devDependency to avoid adding external test frameworks.
+- Scoped `GET /api/exercises/approved` by `?patientId=` so approved personal exercises never leak into the shared library or other patients' plan options.
+
+**Next steps:**
+- Review `stabilize/day1` branch and merge or proceed to Phase 5.
+
+**Open issues / questions:**
+- None.
+
+---
 
 ### [2026-09-10] — Phase 4: Doctor Dashboard
 **Phase:** Phase 4

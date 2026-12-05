@@ -15,24 +15,37 @@ export default function PlanAssignmentForm({ onSuccess }) {
   const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
-    const loadData = async () => {
+    const loadPatients = async () => {
       try {
-        const [patientsRes, exRes] = await Promise.all([
-          fetch(`${API_BASE_URL}/api/doctor/patients/all`, { headers: { 'Authorization': `Bearer ${token}` } }),
-          fetch(`${API_BASE_URL}/api/exercises/approved`, { headers: { 'Authorization': `Bearer ${token}` } })
-        ]);
-        
+        const patientsRes = await fetch(`${API_BASE_URL}/api/doctor/patients/all`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
         const patientsData = await patientsRes.json();
-        const exData = await exRes.json();
-
         if (patientsRes.ok) setPatients(patientsData);
+      } catch (err) {
+        console.error(err);
+      }
+    };
+    if (token) loadPatients();
+  }, [token]);
+
+  useEffect(() => {
+    const loadExercises = async () => {
+      try {
+        const url = selectedPatientId
+          ? `${API_BASE_URL}/api/exercises/approved?patientId=${selectedPatientId}`
+          : `${API_BASE_URL}/api/exercises/approved`;
+        const exRes = await fetch(url, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const exData = await exRes.json();
         if (exRes.ok) setApprovedExercises(exData);
       } catch (err) {
         console.error(err);
       }
     };
-    if (token) loadData();
-  }, [token]);
+    if (token) loadExercises();
+  }, [token, selectedPatientId]);
 
   const addExerciseRow = () => {
     setItems([...items, { exercise_id: '', sets: 3, reps: 10, frequency: '3x/week' }]);
@@ -117,7 +130,9 @@ export default function PlanAssignmentForm({ onSuccess }) {
                 >
                   <option value="">- Select Exercise -</option>
                   {approvedExercises.map(ex => (
-                    <option key={ex._id} value={ex._id}>{ex.name}</option>
+                    <option key={ex._id} value={ex._id}>
+                      {ex.name}{ex.source === 'patient_submitted' ? ' (Personal)' : ''}
+                    </option>
                   ))}
                 </select>
                 
