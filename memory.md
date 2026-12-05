@@ -42,9 +42,9 @@
 
 ## 📍 Current Status (always keep this block up to date — overwrite this section only)
 
-- **Current Phase:** Phase 4 — Dashboard & Role Implementation (Day 1 Stabilization Complete)
-- **Last worked on:** Added `left`/`right` side-aware joint presets (`elbow`, `knee`, `shoulder`, `hip`) in `trackingConfig.js` and `PendingPersonalExercises.jsx`, added side-aware unit/integration tests in `backend/tests/personalExercises.test.js`, and extended `test-flow.js` to verify personal exercise approval with `side=left` flows into `GET /api/patient/plan`.
-- **Next up:** Review `stabilize/day1` checkpoint, then proceed to Phase 5 (Caregiver/Public portals & differentiators) or Phase 6/7 as prioritized.
+- **Current Phase:** Phase 5 / Feature Branch `feat/adaptive-rom` (Adaptive ROM & Patient Calibration Baselines)
+- **Last worked on:** Implemented `PatientBaseline` model, 5-rep calibration flow in `CameraView.jsx`, doctor baseline review UI (`PendingBaselines.jsx`), clamped adaptive safe range (`mean +/- k*SD` inside clinical `safe_min`/`safe_max`), `threshold_mode` (`fixed` | `adaptive`) per session, and unit + regression tests (`backend/tests/baseline.test.js`).
+- **Next up:** Review `feat/adaptive-rom` and test calibration + adaptive mode live in browser, or proceed to next Phase 5 differentiator.
 - **Blocking issues:** None currently
 - **Tracked Follow-up:** Resolved: Doctor-facing "Pending Personal Exercises" approval view is now implemented in `DoctorDashboard.jsx` / `PendingPersonalExercises.jsx`.
 - **Note:** A styled hero component (`PhysioSenseHero.jsx`) and a cream/sage Bolt hero prototype already exist but are intentionally NOT wired into the app yet — they're parked for Phase 7
@@ -52,6 +52,42 @@
 ---
 
 ## Log (newest entries at the top)
+
+### [2026-12-05] — Adaptive ROM & Patient Calibration Baselines (`feat/adaptive-rom`)
+**Phase:** Phase 5 (Differentiator — Patient-Specific Baselines)
+**Done by:** Antigravity
+
+**What changed:**
+- **Schema (`backend/src/db/PatientBaseline.js`, `Session.js`):** Added `PatientBaseline` (`patient_id`, `exercise_id`, `created_at`, `n_reps`, `rom_min`, `rom_max`, `rom_mean`, `rom_sd`, `mean_velocity`, `mean_rep_duration_s`, `consistency_cv`, `status: pending|approved|rejected`, `approved_by_doctor_id`). Added `threshold_mode` (`'fixed' | 'adaptive'`, default `'fixed'`) to `Session`.
+- **Math & Clamping (`backend/src/utils/baseline.js`, `frontend/src/cv-engine/repEngine.js`):** Implemented `computeBaselineMetrics(reps)` and `computeEffectiveSafeRange(safetyEnvelope, baseline, k)` which computes `mean +/- k*SD` and strictly clamps inside the exercise's clinical `safe_min`/`safe_max` (clinical envelope always wins). Extracted pure `createRepTracker` into `repEngine.js` so `fixed` mode rep-counting behavior is unchanged.
+- **Backend API (`patient.js`, `doctor.js`, `sessions.js`):** Added `GET /api/patient/baselines`, `POST /api/patient/baselines`, `GET /api/doctor/baselines/pending`, `PATCH /api/doctor/baselines/:baselineId/approve`, and `PATCH /api/doctor/baselines/:baselineId/reject` with active-plan doctor-patient ownership checks and audit logging (`APPROVE_BASELINE`, `REJECT_BASELINE`). Updated `POST /api/sessions` to store `threshold_mode`.
+- **Frontend UI (`CameraView.jsx`, `PendingBaselines.jsx`, `DoctorDashboard.jsx`):** Added 5-rep un-scored calibration flow in `CameraView.jsx` before a patient's first session on an exercise, `threshold_mode` selector (`fixed` default, `adaptive` unlocked once baseline is approved), and `PendingBaselines.jsx` tab in `DoctorDashboard.jsx`.
+- **Tests (`backend/tests/baseline.test.js`):** Added unit tests for baseline metrics & clamping, a fixed-mode rep-counting regression test using a recorded angle-over-time fixture, and integration tests for calibration submission, doctor ownership enforcement, audit logging, and `threshold_mode` persistence (12/12 tests passing).
+
+**Files touched:**
+- `backend/src/db/PatientBaseline.js`
+- `backend/src/db/Session.js`
+- `backend/src/utils/baseline.js`
+- `backend/src/routes/patient.js`
+- `backend/src/routes/doctor.js`
+- `backend/src/routes/sessions.js`
+- `backend/tests/baseline.test.js`
+- `frontend/src/cv-engine/repEngine.js`
+- `frontend/src/portals/patient/CameraView.jsx`
+- `frontend/src/portals/doctor/PendingBaselines.jsx`
+- `frontend/src/portals/doctor/DoctorDashboard.jsx`
+- `memory.md`
+
+**Why / decisions made:**
+- Extracted `createRepTracker` into `frontend/src/cv-engine/repEngine.js` so the exact state machine can be regression-tested directly in Node (`node --test`) against recorded fixtures without DOM/MediaPipe mocks.
+
+**Next steps:**
+- Review `feat/adaptive-rom` and test live camera calibration in browser.
+
+**Open issues / questions:**
+- None.
+
+---
 
 ### [2026-12-05] — Day 1 Fix: Side-Aware Joint Presets
 **Phase:** Phase 4 (Stabilization Checkpoint)

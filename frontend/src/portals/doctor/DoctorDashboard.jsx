@@ -3,6 +3,7 @@ import PatientList from './PatientList';
 import PatientTrends from './PatientTrends';
 import PlanAssignmentForm from './PlanAssignmentForm';
 import PendingPersonalExercises from './PendingPersonalExercises';
+import PendingBaselines from './PendingBaselines';
 
 export default function DoctorDashboard() {
   const [activeTab, setActiveTab] = useState('patients'); // 'patients', 'trends', 'assign', 'pending_exercises'
@@ -35,6 +36,12 @@ export default function DoctorDashboard() {
         >
           Pending Personal Exercises
         </button>
+        <button 
+          onClick={() => setActiveTab('pending_baselines')}
+          style={{ fontWeight: activeTab === 'pending_baselines' ? 'bold' : 'normal' }}
+        >
+          Pending Baselines
+        </button>
         {selectedPatientId && (
           <button 
             onClick={() => setActiveTab('trends')}
@@ -54,6 +61,9 @@ export default function DoctorDashboard() {
         )}
         {activeTab === 'pending_exercises' && (
           <PendingPersonalExercises />
+        )}
+        {activeTab === 'pending_baselines' && (
+          <PendingBaselines />
         )}
         {activeTab === 'trends' && selectedPatientId && (
           <PatientTrends patientId={selectedPatientId} />

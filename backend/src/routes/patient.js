@@ -1,6 +1,10 @@
 const express = require('express');
 const router = express.Router();
 const Plan = require('../db/Plan');
+const Exercise = require('../db/Exercise');
+const Session = require('../db/Session');
+const PatientBaseline = require('../db/PatientBaseline');
+const { computeBaselineMetrics } = require('../utils/baseline');
 const { authenticate, requireRole } = require('../auth/middleware');
 
 router.use(authenticate, requireRole(['patient']));
@@ -17,6 +21,62 @@ router.get('/plan', async (req, res) => {
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to fetch plan' } });
+  }
+});
+
+// GET /api/patient/baselines?exerciseId=...
+router.get('/baselines', async (req, res) => {
+  try {
+    const { exerciseId } = req.query;
+    const filter = { patient_id: req.user.id };
+    if (exerciseId) filter.exercise_id = exerciseId;
+
+    const baselines = await PatientBaseline.find(filter).sort({ created_at: -1 });
+    const approvedBaseline = baselines.find(b => b.status === 'approved') || null;
+    const hasPriorSession = exerciseId
+      ? Boolean(await Session.exists({ patient_id: req.user.id, exercise_id: exerciseId }))
+      : false;
+
+    res.json({ baselines, approvedBaseline, hasPriorSession });
+  } catch (error) {
+    console.error('Fetch patient baselines error:', error);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to fetch baselines' } });
+  }
+});
+
+// POST /api/patient/baselines
+router.post('/baselines', async (req, res) => {
+  try {
+    const { exercise_id, reps } = req.body;
+    if (!exercise_id || !Array.isArray(reps) || reps.length < 5) {
+      return res.status(400).json({
+        error: { code: 'BAD_REQUEST', message: 'exercise_id and at least 5 calibration reps are required' }
+      });
+    }
+
+    const exercise = await Exercise.findById(exercise_id);
+    if (!exercise) {
+      return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Exercise not found' } });
+    }
+
+    let metrics;
+    try {
+      metrics = computeBaselineMetrics(reps);
+    } catch (err) {
+      return res.status(400).json({ error: { code: 'BAD_REQUEST', message: err.message } });
+    }
+
+    const baseline = new PatientBaseline({
+      patient_id: req.user.id,
+      exercise_id,
+      ...metrics,
+      status: 'pending'
+    });
+    await baseline.save();
+    res.status(201).json(baseline);
+  } catch (error) {
+    console.error('Save patient baseline error:', error);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to save baseline' } });
   }
 });
 

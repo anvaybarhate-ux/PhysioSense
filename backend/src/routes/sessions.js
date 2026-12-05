@@ -5,11 +5,16 @@ const { authenticate, verifyPatientPlanOwnership, verifyExerciseInPlan } = requi
 
 router.post('/', authenticate, verifyPatientPlanOwnership, verifyExerciseInPlan, async (req, res) => {
   try {
-    let { plan_id, exercise_id, reps_completed, form_score, pain_rating, landmark_summary } = req.body;
+    let { plan_id, exercise_id, reps_completed, form_score, pain_rating, threshold_mode, landmark_summary } = req.body;
     
     // Validate required fields
     if (!exercise_id || typeof reps_completed !== 'number' || typeof form_score !== 'number' || typeof pain_rating !== 'number') {
       return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Missing or invalid fields' } });
+    }
+
+    const mode = threshold_mode || 'fixed';
+    if (mode !== 'fixed' && mode !== 'adaptive') {
+      return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'threshold_mode must be fixed or adaptive' } });
     }
 
     const session = new Session({
@@ -19,6 +24,7 @@ router.post('/', authenticate, verifyPatientPlanOwnership, verifyExerciseInPlan,
       reps_completed,
       form_score,
       pain_rating,
+      threshold_mode: mode,
       landmark_summary: landmark_summary || []
     });
 

@@ -7,6 +7,7 @@ const SessionSchema = new mongoose.Schema({
   reps_completed: { type: Number, required: true },
   form_score: { type: Number, min: 0, max: 100, required: true },
   pain_rating: { type: Number, min: 0, max: 10, required: true },
+  threshold_mode: { type: String, enum: ['fixed', 'adaptive'], default: 'fixed' },
   landmark_summary: { type: mongoose.Schema.Types.Mixed, default: [] },
   createdAt: { type: Date, default: Date.now }
 });

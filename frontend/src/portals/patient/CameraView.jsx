@@ -2,13 +2,17 @@ import React, { useEffect, useRef, useState } from 'react';
 import { FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision';
 import { useAuth } from '../../context/AuthContext';
 import { API_BASE_URL } from '../../config/api';
+import {
+  CALIBRATION_TARGET_REPS,
+  calculateAngle,
+  computeEffectiveSafeRange,
+  createRepTracker
+} from '../../cv-engine/repEngine';
 
 const BODY_JOINTS = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
 const VISIBILITY_THRESHOLD = 0.6;
 const EMA_ALPHA = 0.4;
-const HYS_BUFFER = 5;
 const TARGET_REPS = 10;
-const MIN_REP_DURATION_MS = 350;
 
 const CONNECTIONS = [
   [11, 12], [23, 24], [11, 23], [12, 24],
@@ -16,23 +20,6 @@ const CONNECTIONS = [
   [23, 25], [25, 27], [24, 26], [26, 28],
   [0, 11], [0, 12]
 ];
-
-function calculateAngle(a, b, c) {
-  const radians = Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(a.y - b.y, a.x - b.x);
-  let angle = Math.abs(radians * 180.0 / Math.PI);
-  if (angle > 180.0) angle = 360.0 - angle;
-  return angle;
-}
-
-function getSafeState(angle, currentState, minIn, maxIn, minOut, maxOut) {
-  if (currentState) {
-    if (angle < minOut || angle > maxOut) return false;
-    return true;
-  } else {
-    if (angle >= minIn && angle <= maxIn) return true;
-    return false;
-  }
-}
 
 export default function CameraView() {
   const { token } = useAuth();
@@ -47,39 +34,89 @@ export default function CameraView() {
   
   const [reps, setReps] = useState(0);
   const [setComplete, setSetComplete] = useState(false);
-  const [sessionStatus, setSessionStatus] = useState(null); 
+  const [sessionStatus, setSessionStatus] = useState(null);
+
+  const [thresholdMode, setThresholdMode] = useState('fixed'); // 'fixed' | 'adaptive'
+  const [approvedBaseline, setApprovedBaseline] = useState(null);
+  const [baselineStatusMsg, setBaselineStatusMsg] = useState('');
+  const [isCalibration, setIsCalibration] = useState(false);
+  const [calibrationStatus, setCalibrationStatus] = useState('');
 
   const painRatingRef = useRef(null);
   const prevLandmarksRef = useRef([]);
   
   // Tracking refs
   const jointSafeRef = useRef(true);
-  const repStateRef = useRef('START');
   const repsRef = useRef(0);
-  const repStartTimeRef = useRef(0);
-  const safeRepsCountRef = useRef(0);
-  const currentRepSafeRef = useRef(true);
-  const currentRepAnglesRef = useRef({ min: 180, max: 0 });
-  const landmarkSummaryRef = useRef([]);
+  const trackerRef = useRef(null);
   const statusTextRef = useRef(null);
+  const isCalibrationRef = useRef(false);
+  const calibrationSubmittedRef = useRef(false);
 
   // Store selected exercise ref to access inside requestAnimationFrame closure
   const selectedExRef = useRef(null);
   useEffect(() => {
-    selectedExRef.current = exercises.find(e => e._id === selectedExerciseId);
-    
-    // Reset state when exercise changes
+    const ex = exercises.find(e => e._id === selectedExerciseId) || null;
+    selectedExRef.current = ex;
+
     repsRef.current = 0;
     setReps(0);
     setSetComplete(false);
     setSessionStatus(null);
-    repStateRef.current = 'START';
+    setCalibrationStatus('');
     jointSafeRef.current = true;
-    currentRepSafeRef.current = true;
-    landmarkSummaryRef.current = [];
-    safeRepsCountRef.current = 0;
-    currentRepAnglesRef.current = { min: 180, max: 0 };
-  }, [selectedExerciseId, exercises]);
+    calibrationSubmittedRef.current = false;
+
+    if (ex && ex.tracking_config) {
+      trackerRef.current = createRepTracker({
+        trackingConfig: ex.tracking_config,
+        thresholdMode,
+        baseline: approvedBaseline,
+        targetReps: isCalibration ? CALIBRATION_TARGET_REPS : TARGET_REPS,
+        isCalibration
+      });
+    } else {
+      trackerRef.current = null;
+    }
+    isCalibrationRef.current = isCalibration;
+  }, [selectedExerciseId, exercises, thresholdMode, approvedBaseline, isCalibration]);
+
+  // Fetch patient baseline status for the selected exercise
+  useEffect(() => {
+    const loadBaselines = async () => {
+      if (!token || !selectedExerciseId) return;
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/patient/baselines?exerciseId=${selectedExerciseId}`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        setApprovedBaseline(data.approvedBaseline || null);
+        if (!data.approvedBaseline) {
+          setThresholdMode('fixed');
+        }
+        if (data.baselines.length === 0 && !data.hasPriorSession) {
+          setIsCalibration(true);
+          setBaselineStatusMsg('');
+        } else {
+          setIsCalibration(false);
+          const latest = data.baselines[0];
+          if (latest?.status === 'pending') {
+            setBaselineStatusMsg('Calibration baseline pending doctor review (running in fixed mode).');
+          } else if (latest?.status === 'approved') {
+            setBaselineStatusMsg('Approved baseline available (adaptive mode unlocked).');
+          } else if (latest?.status === 'rejected') {
+            setBaselineStatusMsg('Previous baseline was rejected (running in fixed mode).');
+          } else {
+            setBaselineStatusMsg('');
+          }
+        }
+      } catch (e) {
+        console.error('Failed to fetch baselines', e);
+      }
+    };
+    loadBaselines();
+  }, [token, selectedExerciseId]);
 
   const [activePlan, setActivePlan] = useState(null);
   const [noPlanMsg, setNoPlanMsg] = useState(false);
@@ -212,14 +249,9 @@ export default function CameraView() {
 
             // WORKSTREAM A: Dynamic Tracking Configuration
             const ex = selectedExRef.current;
-            if (ex && ex.tracking_config) {
+            const tracker = trackerRef.current;
+            if (ex && ex.tracking_config && tracker) {
               const cfg = ex.tracking_config;
-              const minInner = cfg.safe_min + HYS_BUFFER;
-              const maxInner = cfg.safe_max - HYS_BUFFER;
-              const minOuter = cfg.safe_min - HYS_BUFFER;
-              const maxOuter = cfg.safe_max + HYS_BUFFER;
-
-              // Note: For now we only track ONE joint per exercise (the triplet in config)
               const [idxA, idxB, idxC] = cfg.landmark_triplet.map(Number);
               let jointAngle = null;
 
@@ -227,56 +259,21 @@ export default function CameraView() {
                   smoothed[idxB]?.visibility > VISIBILITY_THRESHOLD && 
                   smoothed[idxC]?.visibility > VISIBILITY_THRESHOLD) {
                 jointAngle = calculateAngle(smoothed[idxA], smoothed[idxB], smoothed[idxC]);
-                jointSafeRef.current = getSafeState(jointAngle, jointSafeRef.current, minInner, maxInner, minOuter, maxOuter);
               }
 
-              const now = performance.now();
-              if (repsRef.current < TARGET_REPS && jointAngle !== null) {
-                if (!jointSafeRef.current) {
-                  currentRepSafeRef.current = false;
-                }
-                
-                if (jointAngle > currentRepAnglesRef.current.max) currentRepAnglesRef.current.max = jointAngle;
-                if (jointAngle < currentRepAnglesRef.current.min) currentRepAnglesRef.current.min = jointAngle;
+              const frameRes = tracker.processFrame(jointAngle, performance.now());
+              jointSafeRef.current = frameRes.jointSafe;
 
-                const currentState = repStateRef.current;
-                
-                if (currentState === 'START') {
-                  if (jointAngle > cfg.phase_high_threshold) {
-                    repStateRef.current = 'EXTENDED';
-                    currentRepSafeRef.current = true;
-                    currentRepAnglesRef.current = { min: jointAngle, max: jointAngle };
-                  }
-                } else if (currentState === 'EXTENDED') {
-                  if (jointAngle < cfg.phase_low_threshold) {
-                    repStateRef.current = 'FLEXED';
-                    repStartTimeRef.current = now;
-                  }
-                } else if (currentState === 'FLEXED') {
-                  if (jointAngle > cfg.phase_high_threshold) {
-                    if (now - repStartTimeRef.current >= MIN_REP_DURATION_MS) {
-                      repStateRef.current = 'EXTENDED';
-                      repsRef.current += 1;
-                      
-                      if (currentRepSafeRef.current) {
-                        safeRepsCountRef.current += 1;
-                      }
-
-                      landmarkSummaryRef.current.push({
-                        rep_number: repsRef.current,
-                        peak_flex_angle: Math.round(currentRepAnglesRef.current.min),
-                        peak_extend_angle: Math.round(currentRepAnglesRef.current.max),
-                        was_safe: currentRepSafeRef.current
-                      });
-
-                      setReps(repsRef.current);
-                      if (repsRef.current >= TARGET_REPS) {
-                        setSetComplete(true);
-                      }
-
-                      currentRepSafeRef.current = true;
-                      currentRepAnglesRef.current = { min: jointAngle, max: jointAngle };
-                    }
+              if (frameRes.justCompletedRep) {
+                repsRef.current = frameRes.reps;
+                setReps(frameRes.reps);
+                if (frameRes.setComplete) {
+                  if (isCalibrationRef.current && !calibrationSubmittedRef.current) {
+                    calibrationSubmittedRef.current = true;
+                    const summary = tracker.getSummary();
+                    submitCalibration(ex._id, summary.calibrationReps);
+                  } else if (!isCalibrationRef.current) {
+                    setSetComplete(true);
                   }
                 }
               }
@@ -290,7 +287,7 @@ export default function CameraView() {
                   
                   let color = 'white';
                   if (idx === idxB && jointAngle !== null) {
-                    color = jointSafeRef.current ? '#00ff00' : '#ff0000';
+                    color = isCalibrationRef.current ? '#00bfff' : (jointSafeRef.current ? '#00ff00' : '#ff0000');
                   }
 
                   canvasCtx.fillStyle = color;
@@ -305,6 +302,9 @@ export default function CameraView() {
                 if (jointAngle === null) {
                   statusTextRef.current.innerText = "Form: Waiting...";
                   statusTextRef.current.style.color = "gray";
+                } else if (isCalibrationRef.current) {
+                  statusTextRef.current.innerText = "Calibration: Move comfortably (no scoring)";
+                  statusTextRef.current.style.color = "blue";
                 } else if (jointSafeRef.current) {
                   statusTextRef.current.innerText = "Form: Safe";
                   statusTextRef.current.style.color = "green";
@@ -335,8 +335,32 @@ export default function CameraView() {
     };
   }, []);
 
+  const submitCalibration = async (exerciseId, calibrationReps) => {
+    setCalibrationStatus('saving');
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/patient/baselines`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          exercise_id: exerciseId,
+          reps: calibrationReps
+        })
+      });
+      if (!res.ok) throw new Error('Failed to save calibration baseline');
+      setCalibrationStatus('saved');
+      setBaselineStatusMsg('Calibration saved as pending for doctor review (running in fixed mode).');
+      setIsCalibration(false);
+    } catch (err) {
+      console.error(err);
+      setCalibrationStatus('error');
+    }
+  };
+
   const handleSubmitSession = async () => {
-    if (!selectedExerciseId) return;
+    if (!selectedExerciseId || !trackerRef.current) return;
 
     const painValue = parseInt(painRatingRef.current?.value, 10);
     if (isNaN(painValue) || painValue < 0 || painValue > 10) {
@@ -345,15 +369,16 @@ export default function CameraView() {
     }
 
     setSessionStatus('submitting');
-    const formScore = Math.round((safeRepsCountRef.current / repsRef.current) * 100) || 0;
+    const summary = trackerRef.current.getSummary();
 
     const payload = {
       plan_id: activePlan?._id || null,
       exercise_id: selectedExerciseId,
-      reps_completed: repsRef.current,
-      form_score: formScore,
+      reps_completed: summary.reps,
+      form_score: summary.formScore,
       pain_rating: painValue,
-      landmark_summary: landmarkSummaryRef.current
+      threshold_mode: thresholdMode,
+      landmark_summary: summary.landmarkSummary
     };
 
     try {
@@ -397,7 +422,35 @@ export default function CameraView() {
             <option key={ex._id} value={ex._id}>{ex.name}</option>
           ))}
         </select>
+        {' '}
+        <strong>Threshold Mode: </strong>
+        <select value={thresholdMode} onChange={e => setThresholdMode(e.target.value)}>
+          <option value="fixed">Fixed (Clinical Envelope)</option>
+          <option value="adaptive" disabled={!approvedBaseline}>
+            Adaptive {approvedBaseline ? '(Approved Baseline)' : '(Needs Approved Baseline)'}
+          </option>
+        </select>
       </div>
+
+      {baselineStatusMsg && <p>{baselineStatusMsg}</p>}
+      {calibrationStatus === 'saving' && <p>Saving calibration baseline...</p>}
+      {calibrationStatus === 'saved' && <p style={{ color: 'green' }}>Calibration complete! Saved for doctor review.</p>}
+      {calibrationStatus === 'error' && <p style={{ color: 'red' }}>Failed to save calibration baseline.</p>}
+      {isCalibration && (
+        <div style={{ border: '1px solid blue', padding: '10px', marginBottom: '12px' }}>
+          <strong>Calibration Mode:</strong> Perform {CALIBRATION_TARGET_REPS} comfortable reps (no scoring).{' '}
+          <button type="button" onClick={() => setIsCalibration(false)}>Skip Calibration</button>
+        </div>
+      )}
+      {thresholdMode === 'adaptive' && approvedBaseline && selectedExRef.current?.tracking_config && (
+        <p>
+          Effective Adaptive Safe Range:{' '}
+          {(() => {
+            const eff = computeEffectiveSafeRange(selectedExRef.current.tracking_config, approvedBaseline);
+            return `${eff.safe_min}° – ${eff.safe_max}°`;
+          })()}
+        </p>
+      )}
       
       {isLoading && <p>Loading camera and AI model...</p>}
       {errorMsg && <div style={{ color: 'red', border: '1px solid red', padding: '10px' }}><strong>Error:</strong> {errorMsg}</div>}
@@ -409,8 +462,10 @@ export default function CameraView() {
         </div>
 
         <div style={{ padding: '20px', border: '2px solid #ccc', minWidth: '250px' }}>
-          <h3>Rep Counter</h3>
-          <h1 style={{ fontSize: '48px', margin: '10px 0' }}>{reps} / {TARGET_REPS}</h1>
+          <h3>{isCalibration ? 'Calibration Reps' : 'Rep Counter'}</h3>
+          <h1 style={{ fontSize: '48px', margin: '10px 0' }}>
+            {reps} / {isCalibration ? CALIBRATION_TARGET_REPS : TARGET_REPS}
+          </h1>
           <div style={{ fontSize: '18px', fontWeight: 'bold' }} ref={statusTextRef}>Form: Waiting...</div>
           
           {setComplete && (

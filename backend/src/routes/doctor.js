@@ -4,6 +4,7 @@ const User = require('../db/User');
 const Plan = require('../db/Plan');
 const Session = require('../db/Session');
 const Exercise = require('../db/Exercise');
+const PatientBaseline = require('../db/PatientBaseline');
 const AuditLog = require('../db/AuditLog');
 const { validateTrackingConfig } = require('../utils/trackingConfig');
 const { authenticate, requireRole, requireVerifiedDoctor, verifyDoctorPatientLink, verifyExerciseApproved } = require('../auth/middleware');
@@ -232,6 +233,106 @@ router.patch('/exercises/:exerciseId/reject', async (req, res) => {
   } catch (error) {
     console.error('Reject personal exercise error:', error);
     res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to reject personal exercise' } });
+  }
+});
+
+// GET /api/doctor/baselines/pending
+// Pending patient baselines for THIS doctor's active patients only
+router.get('/baselines/pending', async (req, res) => {
+  try {
+    const patientIds = await Plan.distinct('patient_id', { doctor_id: req.user.id, active: true });
+    const baselines = await PatientBaseline.find({
+      status: 'pending',
+      patient_id: { $in: patientIds }
+    })
+      .populate('patient_id', 'name email')
+      .populate('exercise_id', 'name tracking_config')
+      .sort({ created_at: -1 });
+
+    res.json(baselines);
+  } catch (error) {
+    console.error('Fetch pending baselines error:', error);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to fetch pending baselines' } });
+  }
+});
+
+// PATCH /api/doctor/baselines/:baselineId/approve
+// Doctor approves a patient's calibration baseline (ownership check against active plan)
+router.patch('/baselines/:baselineId/approve', async (req, res) => {
+  try {
+    const baseline = await PatientBaseline.findById(req.params.baselineId);
+    if (!baseline) {
+      return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Baseline not found' } });
+    }
+    if (baseline.status !== 'pending') {
+      return res.status(400).json({ error: { code: 'BAD_REQUEST', message: `Baseline is already ${baseline.status}` } });
+    }
+
+    const link = await Plan.findOne({
+      doctor_id: req.user.id,
+      patient_id: baseline.patient_id,
+      active: true
+    });
+    if (!link) {
+      return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Not authorized to review baselines for this patient' } });
+    }
+
+    baseline.status = 'approved';
+    baseline.approved_by_doctor_id = req.user.id;
+    await baseline.save();
+
+    await AuditLog.create({
+      actor_id: req.user.id,
+      action: 'APPROVE_BASELINE',
+      target_type: 'PatientBaseline',
+      target_id: baseline._id
+    });
+
+    res.json(baseline);
+  } catch (error) {
+    console.error('Approve baseline error:', error);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to approve baseline' } });
+  }
+});
+
+// PATCH /api/doctor/baselines/:baselineId/reject
+// Doctor rejects a patient's calibration baseline (ownership check against active plan)
+router.patch('/baselines/:baselineId/reject', async (req, res) => {
+  try {
+    const baseline = await PatientBaseline.findById(req.params.baselineId);
+    if (!baseline) {
+      return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Baseline not found' } });
+    }
+    if (baseline.status !== 'pending') {
+      return res.status(400).json({ error: { code: 'BAD_REQUEST', message: `Baseline is already ${baseline.status}` } });
+    }
+
+    const link = await Plan.findOne({
+      doctor_id: req.user.id,
+      patient_id: baseline.patient_id,
+      active: true
+    });
+    if (!link) {
+      return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Not authorized to review baselines for this patient' } });
+    }
+
+    baseline.status = 'rejected';
+    if (typeof req.body?.reason === 'string' && req.body.reason.trim()) {
+      baseline.rejection_reason = req.body.reason.trim();
+    }
+    await baseline.save();
+
+    await AuditLog.create({
+      actor_id: req.user.id,
+      action: 'REJECT_BASELINE',
+      target_type: 'PatientBaseline',
+      target_id: baseline._id
+    });
+
+    res.json(baseline);
+  } catch (error) {
+    console.error('Reject baseline error:', error);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to reject baseline' } });
   }
 });
 
