@@ -47,7 +47,16 @@ const seedData = async () => {
           safe_min: 30,
           safe_max: 150,
           phase_high_threshold: 135,
-          phase_low_threshold: 45
+          phase_low_threshold: 45,
+          speed_min_s: 0.8,
+          speed_max_s: 5.0,
+          consistency_max_sd: 15,
+          secondary_check: {
+            label: 'elbow drift',
+            landmark_triplet: ['24', '12', '14'], // rightHip, rightShoulder, rightElbow
+            safe_min: 0,
+            safe_max: 35
+          }
         }
       });
       await curl.save();
@@ -68,7 +77,16 @@ const seedData = async () => {
           safe_min: 70,
           safe_max: 175,
           phase_high_threshold: 160,
-          phase_low_threshold: 100
+          phase_low_threshold: 100,
+          speed_min_s: 0.8,
+          speed_max_s: 5.0,
+          consistency_max_sd: 15,
+          secondary_check: {
+            label: 'trunk angle',
+            landmark_triplet: ['11', '23', '25'], // leftShoulder, leftHip, leftKnee
+            safe_min: 45,
+            safe_max: 140
+          }
         }
       });
       await squat.save();

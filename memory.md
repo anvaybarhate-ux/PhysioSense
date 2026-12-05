@@ -42,9 +42,9 @@
 
 ## 📍 Current Status (always keep this block up to date — overwrite this section only)
 
-- **Current Phase:** Phase 5 / Feature Branch `feat/adaptive-rom` (Adaptive ROM & Patient Calibration Baselines)
-- **Last worked on:** Implemented `PatientBaseline` model, 5-rep calibration flow in `CameraView.jsx`, doctor baseline review UI (`PendingBaselines.jsx`), clamped adaptive safe range (`mean +/- k*SD` inside clinical `safe_min`/`safe_max`), `threshold_mode` (`fixed` | `adaptive`) per session, and unit + regression tests (`backend/tests/baseline.test.js`).
-- **Next up:** Review `feat/adaptive-rom` and test calibration + adaptive mode live in browser, or proceed to next Phase 5 differentiator.
+- **Current Phase:** Phase 5 / Feature Branch `feat/explainable-breakdown` (Explainable Form Breakdown)
+- **Last worked on:** Replaced single form score with an explainable breakdown (`rom`, `speed`, `alignment` via optional `secondary_check`, `consistency`), stored `assessment_breakdown` per session with `mode_used`, added plain-language failed-criterion tips in `CameraView.jsx`, expandable per-rep breakdown in `PatientTrends.jsx`, and unit/integration tests (`backend/tests/breakdown.test.js`).
+- **Next up:** Review `feat/explainable-breakdown` and proceed to next Phase 5 differentiator or Phase 6/7.
 - **Blocking issues:** None currently
 - **Tracked Follow-up:** Resolved: Doctor-facing "Pending Personal Exercises" approval view is now implemented in `DoctorDashboard.jsx` / `PendingPersonalExercises.jsx`.
 - **Note:** A styled hero component (`PhysioSenseHero.jsx`) and a cream/sage Bolt hero prototype already exist but are intentionally NOT wired into the app yet — they're parked for Phase 7
@@ -52,6 +52,38 @@
 ---
 
 ## Log (newest entries at the top)
+
+### [2026-12-05] — Explainable Form Breakdown (`feat/explainable-breakdown`)
+**Phase:** Phase 5 (Differentiator — Explainable Assessment Breakdown)
+**Done by:** Antigravity
+
+**What changed:**
+- **Exercise & Session Schemas (`Exercise.js`, `Session.js`, `seed.js`, `sessions.js`):** Extended `tracking_config` with optional `speed_min_s`, `speed_max_s`, `consistency_max_sd`, and optional `secondary_check` (`label`, `landmark_triplet`, `safe_min`, `safe_max`). Added `secondary_check` configs for `Right Bicep Curl` (`elbow drift`) and `Squat` (`trunk angle`) in `seed.js`. Added `assessment_breakdown` field to `Session` and `POST /api/sessions`.
+- **Breakdown Engine (`frontend/src/cv-engine/repEngine.js`):** Added `evaluateSessionBreakdown` and `getFailedCriterionMessages`. Evaluates `rom`, `speed`, `alignment` (marked `'not assessed'` when `secondary_check` is absent), and `consistency` (SD of peak flex angles across reps), each with `status: pass | warn | fail | not assessed`, `measured`, and `target`, plus `per_rep` breakdown and `mode_used` (`fixed | adaptive`). Updated `createRepTracker.processFrame` to accept optional `secondaryAngle`.
+- **Patient & Doctor UI (`CameraView.jsx`, `PatientTrends.jsx`):** `CameraView.jsx` computes optional `secondaryAngle`, stores `assessment_breakdown` on session submission, and renders one short plain-language line per failed criterion after set completion. `PatientTrends.jsx` displays the latest session's breakdown summary (`Form Score X%: ROM ..., Speed ..., Alignment ..., Consistency ...`) with an expandable `<details>` per-rep table.
+- **Tests (`backend/tests/breakdown.test.js`):** Added 6 tests covering all-pass, `'not assessed'` alignment without `secondary_check`, fail/warn + plain-language messages, adaptive baseline target + `mode_used`, `createRepTracker` secondary angle capture, and `POST /api/sessions` → `GET /api/doctor/patients/:id/trends` persistence (18/18 total tests passing).
+
+**Files touched:**
+- `backend/src/db/Exercise.js`
+- `backend/src/db/Session.js`
+- `backend/src/routes/sessions.js`
+- `backend/seed.js`
+- `backend/tests/breakdown.test.js`
+- `frontend/src/cv-engine/repEngine.js`
+- `frontend/src/portals/patient/CameraView.jsx`
+- `frontend/src/portals/doctor/PatientTrends.jsx`
+- `memory.md`
+
+**Why / decisions made:**
+- Kept `createRepTracker().getSummary().formScore` as safe-rep percentage for backward compatibility with the fixed-mode regression test, while adding `breakdownFormScore` (`assessmentBreakdown.form_score`) for session submissions.
+
+**Next steps:**
+- Review `feat/explainable-breakdown` and merge or continue to next Phase 5 feature.
+
+**Open issues / questions:**
+- None.
+
+---
 
 ### [2026-12-05] — Adaptive ROM & Patient Calibration Baselines (`feat/adaptive-rom`)
 **Phase:** Phase 5 (Differentiator — Patient-Specific Baselines)

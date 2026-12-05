@@ -6,7 +6,8 @@ import {
   CALIBRATION_TARGET_REPS,
   calculateAngle,
   computeEffectiveSafeRange,
-  createRepTracker
+  createRepTracker,
+  getFailedCriterionMessages
 } from '../../cv-engine/repEngine';
 
 const BODY_JOINTS = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
@@ -23,18 +24,19 @@ const CONNECTIONS = [
 
 export default function CameraView() {
   const { token } = useAuth();
-  
+
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const [errorMsg, setErrorMsg] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
-  
+
   const [exercises, setExercises] = useState([]);
   const [selectedExerciseId, setSelectedExerciseId] = useState('');
-  
+
   const [reps, setReps] = useState(0);
   const [setComplete, setSetComplete] = useState(false);
   const [sessionStatus, setSessionStatus] = useState(null);
+  const [sessionBreakdown, setSessionBreakdown] = useState(null);
 
   const [thresholdMode, setThresholdMode] = useState('fixed'); // 'fixed' | 'adaptive'
   const [approvedBaseline, setApprovedBaseline] = useState(null);
@@ -44,7 +46,7 @@ export default function CameraView() {
 
   const painRatingRef = useRef(null);
   const prevLandmarksRef = useRef([]);
-  
+
   // Tracking refs
   const jointSafeRef = useRef(true);
   const repsRef = useRef(0);
@@ -63,6 +65,7 @@ export default function CameraView() {
     setReps(0);
     setSetComplete(false);
     setSessionStatus(null);
+    setSessionBreakdown(null);
     setCalibrationStatus('');
     jointSafeRef.current = true;
     calibrationSubmittedRef.current = false;
@@ -199,18 +202,18 @@ export default function CameraView() {
       const height = video.videoHeight;
 
       let lastVideoTime = -1;
-      
+
       const renderLoop = () => {
         if (!video || video.currentTime === lastVideoTime) {
           requestAnimationFrameId = requestAnimationFrame(renderLoop);
           return;
         }
         lastVideoTime = video.currentTime;
-        
+
         try {
           const results = poseLandmarker.detectForVideo(video, performance.now());
           canvasCtx.clearRect(0, 0, width, height);
-          
+
           if (results.landmarks && results.landmarks.length > 0) {
             const rawLandmarks = results.landmarks[0];
             const smoothed = [];
@@ -255,13 +258,23 @@ export default function CameraView() {
               const [idxA, idxB, idxC] = cfg.landmark_triplet.map(Number);
               let jointAngle = null;
 
-              if (smoothed[idxA]?.visibility > VISIBILITY_THRESHOLD && 
-                  smoothed[idxB]?.visibility > VISIBILITY_THRESHOLD && 
-                  smoothed[idxC]?.visibility > VISIBILITY_THRESHOLD) {
+              if (smoothed[idxA]?.visibility > VISIBILITY_THRESHOLD &&
+                smoothed[idxB]?.visibility > VISIBILITY_THRESHOLD &&
+                smoothed[idxC]?.visibility > VISIBILITY_THRESHOLD) {
                 jointAngle = calculateAngle(smoothed[idxA], smoothed[idxB], smoothed[idxC]);
               }
 
-              const frameRes = tracker.processFrame(jointAngle, performance.now());
+              let secondaryAngle = null;
+              if (cfg.secondary_check?.landmark_triplet?.length === 3) {
+                const [sA, sB, sC] = cfg.secondary_check.landmark_triplet.map(Number);
+                if (smoothed[sA]?.visibility > VISIBILITY_THRESHOLD &&
+                  smoothed[sB]?.visibility > VISIBILITY_THRESHOLD &&
+                  smoothed[sC]?.visibility > VISIBILITY_THRESHOLD) {
+                  secondaryAngle = calculateAngle(smoothed[sA], smoothed[sB], smoothed[sC]);
+                }
+              }
+
+              const frameRes = tracker.processFrame(jointAngle, performance.now(), secondaryAngle);
               jointSafeRef.current = frameRes.jointSafe;
 
               if (frameRes.justCompletedRep) {
@@ -273,6 +286,8 @@ export default function CameraView() {
                     const summary = tracker.getSummary();
                     submitCalibration(ex._id, summary.calibrationReps);
                   } else if (!isCalibrationRef.current) {
+                    const summary = tracker.getSummary();
+                    setSessionBreakdown(summary.assessmentBreakdown);
                     setSetComplete(true);
                   }
                 }
@@ -284,7 +299,7 @@ export default function CameraView() {
                 if (landmark.visibility > VISIBILITY_THRESHOLD) {
                   canvasCtx.beginPath();
                   canvasCtx.arc(landmark.x * width, landmark.y * height, 5, 0, 2 * Math.PI);
-                  
+
                   let color = 'white';
                   if (idx === idxB && jointAngle !== null) {
                     color = isCalibrationRef.current ? '#00bfff' : (jointSafeRef.current ? '#00ff00' : '#ff0000');
@@ -297,7 +312,7 @@ export default function CameraView() {
                   canvasCtx.stroke();
                 }
               }
-              
+
               if (statusTextRef.current) {
                 if (jointAngle === null) {
                   statusTextRef.current.innerText = "Form: Waiting...";
@@ -315,7 +330,7 @@ export default function CameraView() {
               }
             }
           } else {
-             prevLandmarksRef.current = [];
+            prevLandmarksRef.current = [];
           }
         } catch (e) {
           console.error('Detection error:', e);
@@ -375,9 +390,10 @@ export default function CameraView() {
       plan_id: activePlan?._id || null,
       exercise_id: selectedExerciseId,
       reps_completed: summary.reps,
-      form_score: summary.formScore,
+      form_score: summary.breakdownFormScore,
       pain_rating: painValue,
-      threshold_mode: thresholdMode,
+      threshold_mode: summary.assessmentBreakdown.mode_used,
+      assessment_breakdown: summary.assessmentBreakdown,
       landmark_summary: summary.landmarkSummary
     };
 
@@ -392,7 +408,7 @@ export default function CameraView() {
       });
 
       if (!response.ok) throw new Error('Failed to save session');
-      
+
       setSessionStatus('success');
     } catch (err) {
       console.error(err);
@@ -451,7 +467,7 @@ export default function CameraView() {
           })()}
         </p>
       )}
-      
+
       {isLoading && <p>Loading camera and AI model...</p>}
       {errorMsg && <div style={{ color: 'red', border: '1px solid red', padding: '10px' }}><strong>Error:</strong> {errorMsg}</div>}
 
@@ -467,13 +483,27 @@ export default function CameraView() {
             {reps} / {isCalibration ? CALIBRATION_TARGET_REPS : TARGET_REPS}
           </h1>
           <div style={{ fontSize: '18px', fontWeight: 'bold' }} ref={statusTextRef}>Form: Waiting...</div>
-          
+
           {setComplete && (
             <div style={{ marginTop: '20px' }}>
               <div style={{ color: 'green', fontWeight: 'bold', fontSize: '20px', marginBottom: '15px' }}>
                 SET COMPLETE! 🎉
               </div>
-              
+
+              {sessionBreakdown && (() => {
+                const failedLines = getFailedCriterionMessages(sessionBreakdown);
+                return failedLines.length > 0 ? (
+                  <div style={{ marginBottom: '12px' }}>
+                    <strong>Tips to improve:</strong>
+                    <ul>
+                      {failedLines.map((line, i) => (
+                        <li key={i}>{line}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null;
+              })()}
+
               {sessionStatus !== 'success' && (
                 <div style={{ padding: '15px', background: '#f5f5f5', border: '1px solid #ddd' }}>
                   <label style={{ display: 'block', marginBottom: '10px' }}>

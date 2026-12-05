@@ -5,8 +5,8 @@ const { authenticate, verifyPatientPlanOwnership, verifyExerciseInPlan } = requi
 
 router.post('/', authenticate, verifyPatientPlanOwnership, verifyExerciseInPlan, async (req, res) => {
   try {
-    let { plan_id, exercise_id, reps_completed, form_score, pain_rating, threshold_mode, landmark_summary } = req.body;
-    
+    let { plan_id, exercise_id, reps_completed, form_score, pain_rating, threshold_mode, assessment_breakdown, landmark_summary } = req.body;
+
     // Validate required fields
     if (!exercise_id || typeof reps_completed !== 'number' || typeof form_score !== 'number' || typeof pain_rating !== 'number') {
       return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Missing or invalid fields' } });
@@ -25,6 +25,7 @@ router.post('/', authenticate, verifyPatientPlanOwnership, verifyExerciseInPlan,
       form_score,
       pain_rating,
       threshold_mode: mode,
+      assessment_breakdown: assessment_breakdown || null,
       landmark_summary: landmark_summary || []
     });
 

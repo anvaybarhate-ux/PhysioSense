@@ -64,6 +64,9 @@ export default function PatientTrends({ patientId }) {
     adherencePercent = Math.min(100, Math.round((sessionsThisWeek.length / expectedWeeklySessions) * 100));
   }
 
+  const latestSession = sessions[0] || null;
+  const latestBreakdown = latestSession?.assessment_breakdown || null;
+
   return (
     <div>
       <h3>Patient Trends</h3>
@@ -84,6 +87,73 @@ export default function PatientTrends({ patientId }) {
           </span>
         </p>
       </div>
+
+      {latestSession && latestBreakdown && (
+        <div style={{ border: '1px solid #ccc', padding: '12px', marginBottom: '20px' }}>
+          <h4>Latest Session Breakdown ({latestSession.exercise_id?.name || 'Exercise'})</h4>
+          <p>
+            <strong>Form Score {latestSession.form_score}%</strong> ({latestBreakdown.mode_used || latestSession.threshold_mode || 'fixed'}):{' '}
+            ROM {latestBreakdown.criteria?.rom?.status},{' '}
+            Speed {latestBreakdown.criteria?.speed?.status},{' '}
+            Alignment {latestBreakdown.criteria?.alignment?.status},{' '}
+            Consistency {latestBreakdown.criteria?.consistency?.status}
+          </p>
+          <ul>
+            <li>
+              ROM: {latestBreakdown.criteria?.rom?.status} — measured{' '}
+              {latestBreakdown.criteria?.rom?.measured
+                ? `${latestBreakdown.criteria.rom.measured.min}°–${latestBreakdown.criteria.rom.measured.max}°`
+                : 'n/a'}{' '}
+              (target {latestBreakdown.criteria?.rom?.target?.min}°–{latestBreakdown.criteria?.rom?.target?.max}°)
+            </li>
+            <li>
+              Speed: {latestBreakdown.criteria?.speed?.status} — measured{' '}
+              {latestBreakdown.criteria?.speed?.measured != null ? `${latestBreakdown.criteria.speed.measured}s` : 'n/a'}{' '}
+              (target {latestBreakdown.criteria?.speed?.target?.min}s–{latestBreakdown.criteria?.speed?.target?.max}s)
+            </li>
+            <li>
+              Alignment{latestBreakdown.criteria?.alignment?.label ? ` (${latestBreakdown.criteria.alignment.label})` : ''}:{' '}
+              {latestBreakdown.criteria?.alignment?.status}
+              {latestBreakdown.criteria?.alignment?.measured
+                ? ` — measured ${latestBreakdown.criteria.alignment.measured.min}°–${latestBreakdown.criteria.alignment.measured.max}° (target ${latestBreakdown.criteria.alignment.target?.min}°–${latestBreakdown.criteria.alignment.target?.max}°)`
+                : ''}
+            </li>
+            <li>
+              Consistency: {latestBreakdown.criteria?.consistency?.status} — SD{' '}
+              {latestBreakdown.criteria?.consistency?.measured != null ? `${latestBreakdown.criteria.consistency.measured}°` : 'n/a'}{' '}
+              (target ≤ {latestBreakdown.criteria?.consistency?.target?.max}°)
+            </li>
+          </ul>
+          {Array.isArray(latestBreakdown.per_rep) && latestBreakdown.per_rep.length > 0 && (
+            <details>
+              <summary>Per-rep breakdown ({latestBreakdown.per_rep.length} reps)</summary>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Rep</th>
+                    <th>ROM</th>
+                    <th>Speed</th>
+                    <th>Alignment</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {latestBreakdown.per_rep.map(rep => (
+                    <tr key={rep.rep_number}>
+                      <td>#{rep.rep_number}</td>
+                      <td>{rep.rom?.status} ({rep.rom?.measured?.min}°–{rep.rom?.measured?.max}°)</td>
+                      <td>{rep.speed?.status} ({rep.speed?.measured}s)</td>
+                      <td>
+                        {rep.alignment?.status}
+                        {rep.alignment?.measured ? ` (${rep.alignment.measured.min}°–${rep.alignment.measured.max}°)` : ''}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </details>
+          )}
+        </div>
+      )}
 
       <h4>Session History</h4>
       {sessions.length === 0 ? (
