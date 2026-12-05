@@ -33,65 +33,73 @@ const seedData = async () => {
       console.log('Admin account already exists.');
     }
 
-    // Seed Bicep Curl
-    let curl = await Exercise.findOne({ name: 'Right Bicep Curl' });
-    if (!curl) {
-      curl = new Exercise({
-        name: 'Right Bicep Curl',
-        body_part: 'arm',
-        instructions: 'Curl your right arm up towards your shoulder.',
-        source: 'library',
-        approved_by_admin: true,
-        tracking_config: {
-          landmark_triplet: ['12', '14', '16'], // rightShoulder, rightElbow, rightWrist
-          safe_min: 30,
-          safe_max: 150,
-          phase_high_threshold: 135,
-          phase_low_threshold: 45,
-          speed_min_s: 0.8,
-          speed_max_s: 5.0,
-          consistency_max_sd: 15,
-          secondary_check: {
-            label: 'elbow drift',
-            landmark_triplet: ['24', '12', '14'], // rightHip, rightShoulder, rightElbow
-            safe_min: 0,
-            safe_max: 35
+    // Upsert Bicep Curl by name so existing _id and plans stay valid
+    const curl = await Exercise.findOneAndUpdate(
+      { name: 'Right Bicep Curl' },
+      {
+        $set: {
+          name: 'Right Bicep Curl',
+          body_part: 'arm',
+          instructions: 'Curl your right arm up towards your shoulder.',
+          source: 'library',
+          status: 'approved',
+          approved_by_admin: true,
+          tracking_config: {
+            landmark_triplet: ['12', '14', '16'], // rightShoulder, rightElbow, rightWrist
+            safe_min: 30,
+            safe_max: 150,
+            phase_high_threshold: 135,
+            phase_low_threshold: 45,
+            speed_min_s: 0.8,
+            speed_max_s: 5.0,
+            consistency_max_sd: 15,
+            secondary_check: {
+              label: 'elbow drift',
+              landmark_triplet: ['24', '12', '14'], // rightHip, rightShoulder, rightElbow
+              safe_min: 0,
+              safe_max: 35,
+              evaluate_at: 'peak_flexion'
+            }
           }
         }
-      });
-      await curl.save();
-      console.log('Created Bicep Curl exercise.');
-    }
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+    console.log(`Upserted Right Bicep Curl (${curl._id}).`);
 
-    // Seed Squat
-    let squat = await Exercise.findOne({ name: 'Squat' });
-    if (!squat) {
-      squat = new Exercise({
-        name: 'Squat',
-        body_part: 'leg',
-        instructions: 'Bend your knees and lower your hips as if sitting in a chair.',
-        source: 'library',
-        approved_by_admin: true,
-        tracking_config: {
-          landmark_triplet: ['23', '25', '27'], // leftHip, leftKnee, leftAnkle
-          safe_min: 70,
-          safe_max: 175,
-          phase_high_threshold: 160,
-          phase_low_threshold: 100,
-          speed_min_s: 0.8,
-          speed_max_s: 5.0,
-          consistency_max_sd: 15,
-          secondary_check: {
-            label: 'trunk angle',
-            landmark_triplet: ['11', '23', '25'], // leftShoulder, leftHip, leftKnee
-            safe_min: 45,
-            safe_max: 140
+    // Upsert Squat by name so existing _id and plans stay valid
+    const squat = await Exercise.findOneAndUpdate(
+      { name: 'Squat' },
+      {
+        $set: {
+          name: 'Squat',
+          body_part: 'leg',
+          instructions: 'Bend your knees and lower your hips as if sitting in a chair.',
+          source: 'library',
+          status: 'approved',
+          approved_by_admin: true,
+          tracking_config: {
+            landmark_triplet: ['23', '25', '27'], // leftHip, leftKnee, leftAnkle
+            safe_min: 70,
+            safe_max: 175,
+            phase_high_threshold: 160,
+            phase_low_threshold: 100,
+            speed_min_s: 0.8,
+            speed_max_s: 5.0,
+            consistency_max_sd: 15,
+            secondary_check: {
+              label: 'trunk angle',
+              landmark_triplet: ['11', '23', '25'], // leftShoulder, leftHip, leftKnee
+              safe_min: 45,
+              safe_max: null, // Lower bound only to catch excessive forward lean
+              evaluate_at: 'bottom'
+            }
           }
         }
-      });
-      await squat.save();
-      console.log('Created Squat exercise.');
-    }
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+    console.log(`Upserted Squat (${squat._id}).`);
 
   } catch (err) {
     console.error(err);

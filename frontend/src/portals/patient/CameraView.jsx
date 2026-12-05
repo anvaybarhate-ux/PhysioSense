@@ -390,7 +390,8 @@ export default function CameraView() {
       plan_id: activePlan?._id || null,
       exercise_id: selectedExerciseId,
       reps_completed: summary.reps,
-      form_score: summary.breakdownFormScore,
+      form_score: summary.formScore,
+      breakdown_score: summary.breakdownScore,
       pain_rating: painValue,
       threshold_mode: summary.assessmentBreakdown.mode_used,
       assessment_breakdown: summary.assessmentBreakdown,
@@ -446,9 +447,26 @@ export default function CameraView() {
             Adaptive {approvedBaseline ? '(Approved Baseline)' : '(Needs Approved Baseline)'}
           </option>
         </select>
+        {' '}
+        {!isCalibration && selectedExerciseId && (
+          <button
+            type="button"
+            onClick={() => {
+              setIsCalibration(true);
+              setCalibrationStatus('');
+            }}
+          >
+            Recalibrate
+          </button>
+        )}
       </div>
 
       {baselineStatusMsg && <p>{baselineStatusMsg}</p>}
+      {approvedBaseline && (
+        <p>
+          Active baseline from {new Date(approvedBaseline.created_at).toLocaleDateString()}
+        </p>
+      )}
       {calibrationStatus === 'saving' && <p>Saving calibration baseline...</p>}
       {calibrationStatus === 'saved' && <p style={{ color: 'green' }}>Calibration complete! Saved for doctor review.</p>}
       {calibrationStatus === 'error' && <p style={{ color: 'red' }}>Failed to save calibration baseline.</p>}

@@ -6,6 +6,7 @@ const SessionSchema = new mongoose.Schema({
   exercise_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Exercise', required: true }, // Added for tracking specific exercise
   reps_completed: { type: Number, required: true },
   form_score: { type: Number, min: 0, max: 100, required: true },
+  breakdown_score: { type: Number, min: 0, max: 100, default: null },
   pain_rating: { type: Number, min: 0, max: 10, required: true },
   threshold_mode: { type: String, enum: ['fixed', 'adaptive'], default: 'fixed' },
   assessment_breakdown: { type: mongoose.Schema.Types.Mixed, default: null },

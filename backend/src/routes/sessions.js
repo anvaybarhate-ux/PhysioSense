@@ -1,11 +1,12 @@
 const express = require('express');
 const router = express.Router();
 const Session = require('../db/Session');
+const { validateAssessmentBreakdown } = require('../utils/validateBreakdown');
 const { authenticate, verifyPatientPlanOwnership, verifyExerciseInPlan } = require('../auth/middleware');
 
 router.post('/', authenticate, verifyPatientPlanOwnership, verifyExerciseInPlan, async (req, res) => {
   try {
-    let { plan_id, exercise_id, reps_completed, form_score, pain_rating, threshold_mode, assessment_breakdown, landmark_summary } = req.body;
+    let { plan_id, exercise_id, reps_completed, form_score, breakdown_score, pain_rating, threshold_mode, assessment_breakdown, landmark_summary } = req.body;
 
     // Validate required fields
     if (!exercise_id || typeof reps_completed !== 'number' || typeof form_score !== 'number' || typeof pain_rating !== 'number') {
@@ -17,12 +18,26 @@ router.post('/', authenticate, verifyPatientPlanOwnership, verifyExerciseInPlan,
       return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'threshold_mode must be fixed or adaptive' } });
     }
 
+    if (assessment_breakdown !== undefined && assessment_breakdown !== null) {
+      const check = validateAssessmentBreakdown(assessment_breakdown);
+      if (!check.valid) {
+        return res.status(400).json({ error: { code: 'BAD_REQUEST', message: check.error } });
+      }
+    }
+
+    if (breakdown_score !== undefined && breakdown_score !== null) {
+      if (typeof breakdown_score !== 'number' || !Number.isFinite(breakdown_score) || breakdown_score < 0 || breakdown_score > 100) {
+        return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'breakdown_score must be between 0 and 100' } });
+      }
+    }
+
     const session = new Session({
       patient_id: req.user.id,
       plan_id: plan_id || null,
       exercise_id,
       reps_completed,
       form_score,
+      breakdown_score: breakdown_score ?? assessment_breakdown?.breakdown_score ?? null,
       pain_rating,
       threshold_mode: mode,
       assessment_breakdown: assessment_breakdown || null,

@@ -42,9 +42,9 @@
 
 ## 📍 Current Status (always keep this block up to date — overwrite this section only)
 
-- **Current Phase:** Phase 5 / Feature Branch `feat/explainable-breakdown` (Explainable Form Breakdown)
-- **Last worked on:** Replaced single form score with an explainable breakdown (`rom`, `speed`, `alignment` via optional `secondary_check`, `consistency`), stored `assessment_breakdown` per session with `mode_used`, added plain-language failed-criterion tips in `CameraView.jsx`, expandable per-rep breakdown in `PatientTrends.jsx`, and unit/integration tests (`backend/tests/breakdown.test.js`).
-- **Next up:** Review `feat/explainable-breakdown` and proceed to next Phase 5 differentiator or Phase 6/7.
+- **Current Phase:** Phase 5 / Feature Branch `feat/explainable-breakdown` (Hardening & Verification Complete)
+- **Last worked on:** Clarified baseline metric definitions (`rom_min`/`rom_max`/`rom_mean`/`rom_sd`) in `baseline.js` and `architecture.md`, derived adaptive `phase_low`/`phase_high` thresholds, switched calibration to peak-and-valley detection, evaluated `secondary_check` at target rep phase (with lower-bound-only squat trunk angle), required `>= 3` reps for consistency, preserved `Session.form_score` vs `breakdown_score`, added server-side `validateAssessmentBreakdown`, added `Recalibrate` + active baseline date in `CameraView.jsx`, and made `seed.js` idempotent.
+- **Next up:** Review `feat/explainable-breakdown` and merge or proceed to next Phase 5 feature.
 - **Blocking issues:** None currently
 - **Tracked Follow-up:** Resolved: Doctor-facing "Pending Personal Exercises" approval view is now implemented in `DoctorDashboard.jsx` / `PendingPersonalExercises.jsx`.
 - **Note:** A styled hero component (`PhysioSenseHero.jsx`) and a cream/sage Bolt hero prototype already exist but are intentionally NOT wired into the app yet — they're parked for Phase 7
@@ -52,6 +52,44 @@
 ---
 
 ## Log (newest entries at the top)
+
+### [2026-12-05] — Adaptive ROM, Calibration, Breakdown & Seed Hardening (`feat/explainable-breakdown`)
+**Phase:** Phase 5 (Hardening & Verification)
+**Done by:** Antigravity
+
+**What changed:**
+- **Baseline Math & Adaptive Phase Thresholds (`backend/src/utils/baseline.js`, `frontend/src/cv-engine/repEngine.js`, `architecture.md`):** Documented `rom_min` ($\min_i f_i$), `rom_max` ($\max_i e_i$), `rom_mean` (mean per-rep amplitude), and `rom_sd` (SD of per-rep amplitude). Derived `effective_min = clamp(rom_min - k*rom_sd, safe_min, safe_max)`, `effective_max = clamp(rom_max + k*rom_sd, safe_min, safe_max)`, and adaptive `phase_low`/`phase_high` as a 15% inset inside `[effective_min, effective_max]` so limited-ROM patients (e.g. 70–120°) complete reps.
+- **Peak-and-Valley Calibration (`repEngine.js`):** Replaced fixed-threshold calibration with `createCalibrationTracker` (peak-and-valley detection with 15° excursion prominence and 350ms min duration).
+- **Point-in-Rep `secondary_check` & Consistency (`Exercise.js`, `seed.js`, `repEngine.js`):** Evaluated `secondary_check` only at the target rep point (`peak_flexion` / `bottom` / `peak_extension`). Updated Squat trunk angle to lower bound `45°` only (`safe_max: null`). Required `>= 3` reps for `consistency` (below 3 -> `'not assessed'`).
+- **Score Separation & Server Validation (`Session.js`, `validateBreakdown.js`, `sessions.js`, `CameraView.jsx`, `PatientTrends.jsx`):** Preserved `Session.form_score` as safe-rep percentage and stored criteria-based score in `Session.breakdown_score`. Added `validateAssessmentBreakdown` on `POST /api/sessions` to reject malformed client payloads with `400`.
+- **Recalibrate UI & Idempotent Seed (`CameraView.jsx`, `seed.js`):** Added `Recalibrate` button and active baseline date display in `CameraView.jsx`. Switched `seed.js` to `findOneAndUpdate` upsert by `name` so existing exercise `_id`s and plans stay valid.
+- **Verification:** `npm test` (19/19 passing), `frontend` `npm run build` (clean), `node backend/seed.js` (existing plans verified), and `node test-flow.js` (all steps passing).
+
+**Files touched:**
+- `architecture.md`
+- `backend/seed.js`
+- `backend/src/db/Exercise.js`
+- `backend/src/db/Session.js`
+- `backend/src/routes/sessions.js`
+- `backend/src/utils/baseline.js`
+- `backend/src/utils/validateBreakdown.js`
+- `backend/tests/baseline.test.js`
+- `backend/tests/breakdown.test.js`
+- `frontend/src/cv-engine/repEngine.js`
+- `frontend/src/portals/patient/CameraView.jsx`
+- `frontend/src/portals/doctor/PatientTrends.jsx`
+- `memory.md`
+
+**Why / decisions made:**
+- Kept `Session.form_score` strictly as safe-rep percentage so existing doctor trends and adherence behavior remain unchanged while `breakdown_score` captures the multi-criterion assessment.
+
+**Next steps:**
+- Review `feat/explainable-breakdown` and merge.
+
+**Open issues / questions:**
+- None.
+
+---
 
 ### [2026-12-05] — Explainable Form Breakdown (`feat/explainable-breakdown`)
 **Phase:** Phase 5 (Differentiator — Explainable Assessment Breakdown)

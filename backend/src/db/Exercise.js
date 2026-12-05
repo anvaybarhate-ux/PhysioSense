@@ -24,7 +24,8 @@ const ExerciseSchema = new mongoose.Schema({
       label: String,
       landmark_triplet: [String],
       safe_min: Number,
-      safe_max: Number
+      safe_max: Number,
+      evaluate_at: { type: String, enum: ['peak_flexion', 'bottom', 'peak_extension'], default: 'peak_flexion' }
     }
   },
 

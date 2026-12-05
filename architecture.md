@@ -121,7 +121,19 @@ physiosense/
   - `status` (Enum: 'pending', 'approved', 'rejected'), `approved_by_doctor_id` (ref→users)
   - `approved_by_admin` (bool)
 - `plans` — _id, patient_id (ref→users), doctor_id (ref→users), start_date, `items` (Array of { exercise_id (ref→exercises), sets, reps, frequency })
-- `sessions` — _id, patient_id (ref→users), plan_id (ref→plans, nullable for self-guided), exercise_id (ref→exercises), reps_completed, form_score, pain_rating, landmark_summary (embedded object/array — small JSON, never raw video), created_at
+- `sessions` — _id, patient_id (ref→users), plan_id (ref→plans, nullable for self-guided), exercise_id (ref→exercises), reps_completed, form_score (% of reps with no unsafe excursion), breakdown_score (criteria-based score 0–100), threshold_mode ('fixed'|'adaptive'), assessment_breakdown (derived per-criterion & per-rep JSON), pain_rating, landmark_summary (embedded object/array — small JSON, never raw video), created_at
+- `patientBaselines` — _id, patient_id (ref→users), exercise_id (ref→exercises), created_at, n_reps, rom_min, rom_max, rom_mean, rom_sd, mean_velocity, mean_rep_duration_s, consistency_cv, status ('pending'|'approved'|'rejected'), approved_by_doctor_id (ref→users)
+  - **Baseline metric definitions:** Given calibration reps $i = 1..n$ with flexion extreme $f_i$ (`peak_flex_angle`), extension extreme $e_i$ (`peak_extend_angle`), and per-rep amplitude $a_i = |e_i - f_i|$:
+    - `rom_min` $= \min_i(f_i)$ (deepest flexion angle observed)
+    - `rom_max` $= \max_i(e_i)$ (fullest extension angle observed)
+    - `rom_mean` $= \frac{1}{n}\sum_i a_i$ (mean per-rep angular amplitude)
+    - `rom_sd` $= \sqrt{\frac{1}{n}\sum_i (a_i - \text{rom\_mean})^2}$ (population SD of per-rep amplitude)
+  - **Adaptive effective safe range & phase thresholds:**
+    - `effective_min = clamp(rom_min - k * rom_sd, safe_min, safe_max)`
+    - `effective_max = clamp(rom_max + k * rom_sd, safe_min, safe_max)`
+    - Clinical envelope (`safe_min`/`safe_max`) always wins; adaptation can never widen it.
+    - `adaptive_phase_low = effective_min + 0.15 * (effective_max - effective_min)`
+    - `adaptive_phase_high = effective_max - 0.15 * (effective_max - effective_min)`
 - `auditLogs` — _id, actor_id (ref→users), action, target_type, target_id, timestamp
 - `caregiverLinks` — _id, caregiver_id (ref→users), patient_id (ref→users), permissions
 

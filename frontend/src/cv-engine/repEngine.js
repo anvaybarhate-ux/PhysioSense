@@ -1,6 +1,7 @@
 export const HYS_BUFFER = 5;
 export const MIN_REP_DURATION_MS = 350;
 export const CALIBRATION_TARGET_REPS = 5;
+export const CALIBRATION_MIN_EXCURSION_DEG = 15;
 export const DEFAULT_SPEED_MIN_S = 0.8;
 export const DEFAULT_SPEED_MAX_S = 5.0;
 export const DEFAULT_CONSISTENCY_MAX_SD = 15;
@@ -22,33 +23,69 @@ export function getSafeState(angle, currentState, minIn, maxIn, minOut, maxOut) 
   }
 }
 
+/**
+ * Computes effective safe range [safe_min, safe_max] and adaptive phase thresholds
+ * [phase_low_threshold, phase_high_threshold] from an approved baseline:
+ *   raw_min = rom_min - k * rom_sd
+ *   raw_max = rom_max + k * rom_sd
+ * Both are CLAMPED inside the exercise's clinical safety envelope [clinical_min, clinical_max].
+ */
 export function computeEffectiveSafeRange(safetyEnvelope, baseline, k = 2) {
   const clinicalMin = Number(safetyEnvelope?.safe_min);
   const clinicalMax = Number(safetyEnvelope?.safe_max);
 
-  if (!baseline || !Number.isFinite(baseline.rom_mean) || !Number.isFinite(baseline.rom_sd)) {
-    return { safe_min: clinicalMin, safe_max: clinicalMax, mode: 'fixed' };
+  if (
+    !baseline ||
+    !Number.isFinite(baseline.rom_min) ||
+    !Number.isFinite(baseline.rom_max) ||
+    !Number.isFinite(baseline.rom_sd)
+  ) {
+    return {
+      safe_min: clinicalMin,
+      safe_max: clinicalMax,
+      phase_low_threshold: Number(safetyEnvelope?.phase_low_threshold),
+      phase_high_threshold: Number(safetyEnvelope?.phase_high_threshold),
+      mode: 'fixed'
+    };
   }
 
-  const rawMin = baseline.rom_mean - k * baseline.rom_sd;
-  const rawMax = baseline.rom_mean + k * baseline.rom_sd;
+  const rawMin = baseline.rom_min - k * baseline.rom_sd;
+  const rawMax = baseline.rom_max + k * baseline.rom_sd;
   const clampedMin = Math.min(clinicalMax, Math.max(clinicalMin, rawMin));
   const clampedMax = Math.max(clinicalMin, Math.min(clinicalMax, rawMax));
 
   if (clampedMin >= clampedMax) {
-    return { safe_min: clinicalMin, safe_max: clinicalMax, mode: 'adaptive_clamped_fallback' };
+    return {
+      safe_min: clinicalMin,
+      safe_max: clinicalMax,
+      phase_low_threshold: Number(safetyEnvelope?.phase_low_threshold),
+      phase_high_threshold: Number(safetyEnvelope?.phase_high_threshold),
+      mode: 'adaptive_clamped_fallback'
+    };
   }
 
+  const span = clampedMax - clampedMin;
   return {
     safe_min: Number(clampedMin.toFixed(2)),
     safe_max: Number(clampedMax.toFixed(2)),
+    phase_low_threshold: Number((clampedMin + 0.15 * span).toFixed(2)),
+    phase_high_threshold: Number((clampedMax - 0.15 * span).toFixed(2)),
     mode: 'adaptive'
   };
 }
 
 function scoreRange(minMeasured, maxMeasured, targetMin, targetMax, warnMargin = 10) {
-  if (minMeasured >= targetMin && maxMeasured <= targetMax) return 'pass';
-  if (minMeasured >= targetMin - warnMargin && maxMeasured <= targetMax + warnMargin) return 'warn';
+  const hasMin = targetMin !== null && targetMin !== undefined && Number.isFinite(Number(targetMin));
+  const hasMax = targetMax !== null && targetMax !== undefined && Number.isFinite(Number(targetMax));
+
+  const passMin = !hasMin || minMeasured >= Number(targetMin);
+  const passMax = !hasMax || maxMeasured <= Number(targetMax);
+  if (passMin && passMax) return 'pass';
+
+  const warnMin = !hasMin || minMeasured >= Number(targetMin) - warnMargin;
+  const warnMax = !hasMax || maxMeasured <= Number(targetMax) + warnMargin;
+  if (warnMin && warnMax) return 'warn';
+
   return 'fail';
 }
 
@@ -71,7 +108,8 @@ function aggregateStatuses(statuses) {
 
 /**
  * Evaluates session-level and per-rep explainable breakdown across:
- * rom, speed, alignment (optional secondary_check), and consistency.
+ * rom, speed, alignment (optional secondary_check evaluated at target rep phase),
+ * and consistency (>= 3 reps required).
  */
 export function evaluateSessionBreakdown({
   trackingConfig,
@@ -83,7 +121,13 @@ export function evaluateSessionBreakdown({
   const useAdaptive = thresholdMode === 'adaptive' && baseline?.status === 'approved';
   const effectiveRange = useAdaptive
     ? computeEffectiveSafeRange(trackingConfig, baseline, k)
-    : { safe_min: trackingConfig.safe_min, safe_max: trackingConfig.safe_max, mode: 'fixed' };
+    : {
+        safe_min: trackingConfig.safe_min,
+        safe_max: trackingConfig.safe_max,
+        phase_low_threshold: trackingConfig.phase_low_threshold,
+        phase_high_threshold: trackingConfig.phase_high_threshold,
+        mode: 'fixed'
+      };
 
   const mode_used = effectiveRange.mode === 'adaptive' ? 'adaptive' : 'fixed';
   const speedMin = Number.isFinite(Number(trackingConfig.speed_min_s))
@@ -96,11 +140,15 @@ export function evaluateSessionBreakdown({
     ? Number(trackingConfig.consistency_max_sd)
     : DEFAULT_CONSISTENCY_MAX_SD;
 
-  const secCheck = trackingConfig.secondary_check &&
+  const secCheck =
+    trackingConfig.secondary_check &&
     Array.isArray(trackingConfig.secondary_check.landmark_triplet) &&
     trackingConfig.secondary_check.landmark_triplet.length === 3
-    ? trackingConfig.secondary_check
-    : null;
+      ? trackingConfig.secondary_check
+      : null;
+
+  const secTargetMin = secCheck && secCheck.safe_min != null ? Number(secCheck.safe_min) : null;
+  const secTargetMax = secCheck && secCheck.safe_max != null ? Number(secCheck.safe_max) : null;
 
   const per_rep = repsData.map((rep, idx) => {
     const romStatus = scoreRange(
@@ -112,18 +160,20 @@ export function evaluateSessionBreakdown({
     const speedStatus = scoreScalarRange(rep.duration_s, speedMin, speedMax);
 
     let alignment;
-    if (!secCheck || rep.secondary_min_angle == null || rep.secondary_max_angle == null) {
+    const secVal = rep.secondary_angle_at_target;
+    if (!secCheck || secVal === null || secVal === undefined || !Number.isFinite(Number(secVal))) {
       alignment = {
         status: 'not assessed',
         measured: null,
-        target: secCheck ? { min: secCheck.safe_min, max: secCheck.safe_max } : null,
+        target: secCheck ? { min: secTargetMin, max: secTargetMax } : null,
         label: secCheck?.label || null
       };
     } else {
+      const val = Number(secVal);
       alignment = {
-        status: scoreRange(rep.secondary_min_angle, rep.secondary_max_angle, secCheck.safe_min, secCheck.safe_max),
-        measured: { min: rep.secondary_min_angle, max: rep.secondary_max_angle },
-        target: { min: secCheck.safe_min, max: secCheck.safe_max },
+        status: scoreRange(val, val, secTargetMin, secTargetMax),
+        measured: val,
+        target: { min: secTargetMin, max: secTargetMax },
         label: secCheck.label || 'alignment'
       };
     }
@@ -146,47 +196,50 @@ export function evaluateSessionBreakdown({
 
   // Session-level ROM
   const romStatus = aggregateStatuses(per_rep.map(r => r.rom.status));
-  const romMeasured = repsData.length > 0
-    ? {
-        min: Math.min(...repsData.map(r => r.peak_flex_angle)),
-        max: Math.max(...repsData.map(r => r.peak_extend_angle))
-      }
-    : null;
+  const romMeasured =
+    repsData.length > 0
+      ? {
+          min: Math.min(...repsData.map(r => r.peak_flex_angle)),
+          max: Math.max(...repsData.map(r => r.peak_extend_angle))
+        }
+      : null;
 
   // Session-level Speed
-  const meanDuration = repsData.length > 0
-    ? Number((repsData.reduce((s, r) => s + r.duration_s, 0) / repsData.length).toFixed(2))
-    : null;
-  const speedStatus = repsData.length > 0
-    ? aggregateStatuses(per_rep.map(r => r.speed.status))
-    : 'not assessed';
+  const meanDuration =
+    repsData.length > 0
+      ? Number((repsData.reduce((s, r) => s + r.duration_s, 0) / repsData.length).toFixed(2))
+      : null;
+  const speedStatus = repsData.length > 0 ? aggregateStatuses(per_rep.map(r => r.speed.status)) : 'not assessed';
 
   // Session-level Alignment
   const assessedAlignments = per_rep.filter(r => r.alignment.status !== 'not assessed');
-  const alignmentCriterion = !secCheck || assessedAlignments.length === 0
-    ? { status: 'not assessed', measured: null, target: null, label: secCheck?.label || null }
-    : {
-        status: aggregateStatuses(assessedAlignments.map(r => r.alignment.status)),
-        measured: {
-          min: Math.min(...assessedAlignments.map(r => r.alignment.measured.min)),
-          max: Math.max(...assessedAlignments.map(r => r.alignment.measured.max))
-        },
-        target: { min: secCheck.safe_min, max: secCheck.safe_max },
-        label: secCheck.label || 'alignment'
-      };
+  const alignmentCriterion =
+    !secCheck || assessedAlignments.length === 0
+      ? { status: 'not assessed', measured: null, target: null, label: secCheck?.label || null }
+      : {
+          status: aggregateStatuses(assessedAlignments.map(r => r.alignment.status)),
+          measured: {
+            min: Math.min(...assessedAlignments.map(r => r.alignment.measured)),
+            max: Math.max(...assessedAlignments.map(r => r.alignment.measured))
+          },
+          target: { min: secTargetMin, max: secTargetMax },
+          label: secCheck.label || 'alignment'
+        };
 
-  // Session-level Consistency (SD of peak_flex_angle across reps)
+  // Session-level Consistency: requires >= 3 reps
   let consistencyCriterion;
-  if (repsData.length < 2) {
+  if (repsData.length < 3) {
     consistencyCriterion = {
-      status: repsData.length === 1 ? 'pass' : 'not assessed',
-      measured: repsData.length === 1 ? 0 : null,
+      status: 'not assessed',
+      measured: null,
       target: { min: 0, max: consistencyMaxSd }
     };
   } else {
     const peaks = repsData.map(r => r.peak_flex_angle);
     const meanPeak = peaks.reduce((a, b) => a + b, 0) / peaks.length;
-    const sd = Number(Math.sqrt(peaks.reduce((a, b) => a + (b - meanPeak) ** 2, 0) / peaks.length).toFixed(2));
+    const sd = Number(
+      Math.sqrt(peaks.reduce((a, b) => a + (b - meanPeak) ** 2, 0) / peaks.length).toFixed(2)
+    );
     const status = sd <= consistencyMaxSd ? 'pass' : sd <= consistencyMaxSd + 10 ? 'warn' : 'fail';
     consistencyCriterion = {
       status,
@@ -212,13 +265,14 @@ export function evaluateSessionBreakdown({
 
   const statusPoints = { pass: 100, warn: 60, fail: 0 };
   const assessedCriteria = Object.values(criteria).filter(c => c.status !== 'not assessed');
-  const form_score = assessedCriteria.length > 0
-    ? Math.round(assessedCriteria.reduce((acc, c) => acc + statusPoints[c.status], 0) / assessedCriteria.length)
-    : 0;
+  const breakdown_score =
+    assessedCriteria.length > 0
+      ? Math.round(assessedCriteria.reduce((acc, c) => acc + statusPoints[c.status], 0) / assessedCriteria.length)
+      : 0;
 
   return {
     mode_used,
-    form_score,
+    breakdown_score,
     criteria,
     per_rep
   };
@@ -240,7 +294,14 @@ export function getFailedCriterionMessages(breakdown) {
   }
   if (alignment?.status === 'fail') {
     const label = alignment.label ? ` (${alignment.label})` : '';
-    messages.push(`Alignment${label}: Stay within ${alignment.target.min}° to ${alignment.target.max}°.`);
+    const { min, max } = alignment.target || {};
+    if (min != null && max != null) {
+      messages.push(`Alignment${label}: Stay within ${min}° to ${max}°.`);
+    } else if (min != null) {
+      messages.push(`Alignment${label}: Keep angle at or above ${min}°.`);
+    } else if (max != null) {
+      messages.push(`Alignment${label}: Keep angle at or below ${max}°.`);
+    }
   }
   if (consistency?.status === 'fail') {
     messages.push(`Consistency: Keep your peak angle steady across reps (spread ≤ ${consistency.target.max}°).`);
@@ -250,8 +311,128 @@ export function getFailedCriterionMessages(breakdown) {
 }
 
 /**
+ * Calibration rep detector using peak-and-valley detection on the angle curve
+ * (with minimum excursion prominence and minimum rep duration), completely
+ * independent of fixed phase thresholds.
+ */
+export function createCalibrationTracker({
+  targetReps = CALIBRATION_TARGET_REPS,
+  minRepDurationMs = MIN_REP_DURATION_MS,
+  minExcursionDeg = CALIBRATION_MIN_EXCURSION_DEG
+} = {}) {
+  let direction = 'UNKNOWN';
+  let runMin = Infinity;
+  let runMax = -Infinity;
+  let startPeak = 0;
+  let valleyAngle = Infinity;
+  let peakAngle = -Infinity;
+  let cycleStartTimeMs = 0;
+  let reps = 0;
+  const calibrationReps = [];
+
+  function processFrame(jointAngle, nowMs) {
+    if (jointAngle === null || jointAngle === undefined || !Number.isFinite(jointAngle)) {
+      return {
+        jointSafe: true,
+        reps,
+        safeRepsCount: reps,
+        setComplete: reps >= targetReps,
+        justCompletedRep: false
+      };
+    }
+
+    let justCompletedRep = false;
+    let completedRepData = null;
+
+    if (reps < targetReps) {
+      if (direction === 'UNKNOWN') {
+        if (jointAngle < runMin) runMin = jointAngle;
+        if (jointAngle > runMax) runMax = jointAngle;
+
+        if (runMax - jointAngle >= minExcursionDeg) {
+          startPeak = runMax;
+          valleyAngle = jointAngle;
+          cycleStartTimeMs = nowMs;
+          direction = 'DECREASING';
+        } else if (jointAngle - runMin >= minExcursionDeg) {
+          startPeak = jointAngle;
+          valleyAngle = runMin;
+          cycleStartTimeMs = nowMs;
+          direction = 'INCREASING';
+          peakAngle = jointAngle;
+        }
+      } else if (direction === 'DECREASING') {
+        if (jointAngle < valleyAngle) {
+          valleyAngle = jointAngle;
+        }
+        if (jointAngle >= valleyAngle + minExcursionDeg) {
+          direction = 'INCREASING';
+          peakAngle = jointAngle;
+        }
+      } else if (direction === 'INCREASING') {
+        if (jointAngle > peakAngle) {
+          peakAngle = jointAngle;
+        }
+        const returnedToStartPeak =
+          jointAngle >= startPeak - 5 && peakAngle - valleyAngle >= minExcursionDeg;
+        const reversedDownward =
+          jointAngle <= peakAngle - minExcursionDeg && peakAngle - valleyAngle >= minExcursionDeg;
+
+        if (returnedToStartPeak || reversedDownward) {
+          const durationMs = nowMs - cycleStartTimeMs;
+          if (durationMs >= minRepDurationMs) {
+            reps += 1;
+            justCompletedRep = true;
+            completedRepData = {
+              rep_number: reps,
+              peak_flex_angle: Math.round(valleyAngle),
+              peak_extend_angle: Math.round(Math.max(startPeak, peakAngle)),
+              was_safe: true,
+              duration_s: Number((durationMs / 1000).toFixed(3))
+            };
+            calibrationReps.push(completedRepData);
+          }
+
+          startPeak = peakAngle;
+          valleyAngle = jointAngle;
+          cycleStartTimeMs = nowMs;
+          direction = 'DECREASING';
+        }
+      }
+    }
+
+    return {
+      jointSafe: true,
+      reps,
+      safeRepsCount: reps,
+      setComplete: reps >= targetReps,
+      justCompletedRep,
+      completedRepData
+    };
+  }
+
+  return {
+    processFrame,
+    getSummary: () => ({
+      reps,
+      safeRepsCount: reps,
+      formScore: 100,
+      calibrationReps: [...calibrationReps],
+      landmarkSummary: calibrationReps.map(r => ({
+        rep_number: r.rep_number,
+        peak_flex_angle: r.peak_flex_angle,
+        peak_extend_angle: r.peak_extend_angle,
+        was_safe: true
+      }))
+    })
+  };
+}
+
+/**
  * Pure rep-counting and safety-evaluation state machine.
  * In `fixed` mode (default), behaviour is identical to the Phase 3c/3d CameraView loop.
+ * In `adaptive` mode, uses baseline-derived effective range and phase thresholds.
+ * In `isCalibration` mode, delegates to peak/valley detection (`createCalibrationTracker`).
  */
 export function createRepTracker({
   trackingConfig,
@@ -262,15 +443,29 @@ export function createRepTracker({
   minRepDurationMs = MIN_REP_DURATION_MS,
   isCalibration = false
 }) {
-  const useAdaptive = !isCalibration && thresholdMode === 'adaptive' && baseline?.status === 'approved';
+  if (isCalibration) {
+    return createCalibrationTracker({ targetReps, minRepDurationMs });
+  }
+
+  const useAdaptive = thresholdMode === 'adaptive' && baseline?.status === 'approved';
   const effectiveRange = useAdaptive
     ? computeEffectiveSafeRange(trackingConfig, baseline, k)
-    : { safe_min: trackingConfig.safe_min, safe_max: trackingConfig.safe_max, mode: 'fixed' };
+    : {
+        safe_min: trackingConfig.safe_min,
+        safe_max: trackingConfig.safe_max,
+        phase_low_threshold: trackingConfig.phase_low_threshold,
+        phase_high_threshold: trackingConfig.phase_high_threshold,
+        mode: 'fixed'
+      };
 
   const minInner = effectiveRange.safe_min + HYS_BUFFER;
   const maxInner = effectiveRange.safe_max - HYS_BUFFER;
   const minOuter = effectiveRange.safe_min - HYS_BUFFER;
   const maxOuter = effectiveRange.safe_max + HYS_BUFFER;
+
+  const phaseLow = effectiveRange.phase_low_threshold;
+  const phaseHigh = effectiveRange.phase_high_threshold;
+  const evaluateAt = trackingConfig.secondary_check?.evaluate_at || 'peak_flexion';
 
   let jointSafe = true;
   let repState = 'START';
@@ -279,7 +474,7 @@ export function createRepTracker({
   let safeRepsCount = 0;
   let currentRepSafe = true;
   let currentRepAngles = { min: 180, max: 0 };
-  let currentRepSecondary = { min: 180, max: 0, count: 0 };
+  let secondaryAtTarget = null;
   const landmarkSummary = [];
   const repRecords = [];
 
@@ -296,50 +491,51 @@ export function createRepTracker({
       };
     }
 
-    if (!isCalibration) {
-      jointSafe = getSafeState(jointAngle, jointSafe, minInner, maxInner, minOuter, maxOuter);
-    } else {
-      jointSafe = true; // No scoring during calibration
-    }
+    jointSafe = getSafeState(jointAngle, jointSafe, minInner, maxInner, minOuter, maxOuter);
 
     let justCompletedRep = false;
     let completedRepData = null;
 
     if (reps < targetReps) {
-      if (!isCalibration && !jointSafe) {
+      if (!jointSafe) {
         currentRepSafe = false;
       }
 
-      if (jointAngle > currentRepAngles.max) currentRepAngles.max = jointAngle;
-      if (jointAngle < currentRepAngles.min) currentRepAngles.min = jointAngle;
-
-      if (secondaryAngle !== null && secondaryAngle !== undefined && Number.isFinite(secondaryAngle)) {
-        if (secondaryAngle > currentRepSecondary.max) currentRepSecondary.max = secondaryAngle;
-        if (secondaryAngle < currentRepSecondary.min) currentRepSecondary.min = secondaryAngle;
-        currentRepSecondary.count += 1;
+      const hasSec = secondaryAngle !== null && secondaryAngle !== undefined && Number.isFinite(secondaryAngle);
+      if (jointAngle < currentRepAngles.min) {
+        currentRepAngles.min = jointAngle;
+        if (hasSec && (evaluateAt === 'peak_flexion' || evaluateAt === 'bottom')) {
+          secondaryAtTarget = secondaryAngle;
+        }
+      }
+      if (jointAngle > currentRepAngles.max) {
+        currentRepAngles.max = jointAngle;
+        if (hasSec && evaluateAt === 'peak_extension') {
+          secondaryAtTarget = secondaryAngle;
+        }
       }
 
       if (repState === 'START') {
-        if (jointAngle > trackingConfig.phase_high_threshold) {
+        if (jointAngle > phaseHigh) {
           repState = 'EXTENDED';
           currentRepSafe = true;
           currentRepAngles = { min: jointAngle, max: jointAngle };
-          currentRepSecondary = { min: 180, max: 0, count: 0 };
+          secondaryAtTarget = null;
         }
       } else if (repState === 'EXTENDED') {
-        if (jointAngle < trackingConfig.phase_low_threshold) {
+        if (jointAngle < phaseLow) {
           repState = 'FLEXED';
           repStartTimeMs = nowMs;
         }
       } else if (repState === 'FLEXED') {
-        if (jointAngle > trackingConfig.phase_high_threshold) {
+        if (jointAngle > phaseHigh) {
           const durationMs = nowMs - repStartTimeMs;
           if (durationMs >= minRepDurationMs) {
             repState = 'EXTENDED';
             reps += 1;
             justCompletedRep = true;
 
-            if (!isCalibration && currentRepSafe) {
+            if (currentRepSafe) {
               safeRepsCount += 1;
             }
 
@@ -347,10 +543,9 @@ export function createRepTracker({
               rep_number: reps,
               peak_flex_angle: Math.round(currentRepAngles.min),
               peak_extend_angle: Math.round(currentRepAngles.max),
-              was_safe: isCalibration ? true : currentRepSafe,
+              was_safe: currentRepSafe,
               duration_s: Number((durationMs / 1000).toFixed(3)),
-              secondary_min_angle: currentRepSecondary.count > 0 ? Math.round(currentRepSecondary.min) : null,
-              secondary_max_angle: currentRepSecondary.count > 0 ? Math.round(currentRepSecondary.max) : null
+              secondary_angle_at_target: secondaryAtTarget !== null ? Math.round(secondaryAtTarget) : null
             };
 
             landmarkSummary.push({
@@ -363,7 +558,7 @@ export function createRepTracker({
 
             currentRepSafe = true;
             currentRepAngles = { min: jointAngle, max: jointAngle };
-            currentRepSecondary = { min: 180, max: 0, count: 0 };
+            secondaryAtTarget = null;
           }
         }
       }
@@ -395,7 +590,7 @@ export function createRepTracker({
         reps,
         safeRepsCount,
         formScore: reps > 0 ? Math.round((safeRepsCount / reps) * 100) : 0,
-        breakdownFormScore: assessmentBreakdown.form_score,
+        breakdownScore: assessmentBreakdown.breakdown_score,
         assessmentBreakdown,
         landmarkSummary: [...landmarkSummary],
         calibrationReps: [...repRecords],

@@ -92,7 +92,11 @@ export default function PatientTrends({ patientId }) {
         <div style={{ border: '1px solid #ccc', padding: '12px', marginBottom: '20px' }}>
           <h4>Latest Session Breakdown ({latestSession.exercise_id?.name || 'Exercise'})</h4>
           <p>
-            <strong>Form Score {latestSession.form_score}%</strong> ({latestBreakdown.mode_used || latestSession.threshold_mode || 'fixed'}):{' '}
+            <strong>Form Score {latestSession.form_score}%</strong>
+            {latestSession.breakdown_score != null || latestBreakdown.breakdown_score != null
+              ? ` | Breakdown Score ${latestSession.breakdown_score ?? latestBreakdown.breakdown_score}%`
+              : ''}{' '}
+            ({latestBreakdown.mode_used || latestSession.threshold_mode || 'fixed'}):{' '}
             ROM {latestBreakdown.criteria?.rom?.status},{' '}
             Speed {latestBreakdown.criteria?.speed?.status},{' '}
             Alignment {latestBreakdown.criteria?.alignment?.status},{' '}
@@ -114,8 +118,20 @@ export default function PatientTrends({ patientId }) {
             <li>
               Alignment{latestBreakdown.criteria?.alignment?.label ? ` (${latestBreakdown.criteria.alignment.label})` : ''}:{' '}
               {latestBreakdown.criteria?.alignment?.status}
-              {latestBreakdown.criteria?.alignment?.measured
-                ? ` — measured ${latestBreakdown.criteria.alignment.measured.min}°–${latestBreakdown.criteria.alignment.measured.max}° (target ${latestBreakdown.criteria.alignment.target?.min}°–${latestBreakdown.criteria.alignment.target?.max}°)`
+              {latestBreakdown.criteria?.alignment?.measured != null
+                ? (() => {
+                    const m = latestBreakdown.criteria.alignment.measured;
+                    const t = latestBreakdown.criteria.alignment.target;
+                    const mStr = typeof m === 'object' ? `${m.min}°–${m.max}°` : `${m}°`;
+                    const tStr = t?.min != null && t?.max != null
+                      ? `${t.min}°–${t.max}°`
+                      : t?.min != null
+                        ? `≥ ${t.min}°`
+                        : t?.max != null
+                          ? `≤ ${t.max}°`
+                          : 'n/a';
+                    return ` — measured ${mStr} (target ${tStr})`;
+                  })()
                 : ''}
             </li>
             <li>
@@ -144,7 +160,9 @@ export default function PatientTrends({ patientId }) {
                       <td>{rep.speed?.status} ({rep.speed?.measured}s)</td>
                       <td>
                         {rep.alignment?.status}
-                        {rep.alignment?.measured ? ` (${rep.alignment.measured.min}°–${rep.alignment.measured.max}°)` : ''}
+                        {rep.alignment?.measured != null
+                          ? ` (${typeof rep.alignment.measured === 'object' ? `${rep.alignment.measured.min}°–${rep.alignment.measured.max}°` : `${rep.alignment.measured}°`})`
+                          : ''}
                       </td>
                     </tr>
                   ))}

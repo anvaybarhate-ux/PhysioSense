@@ -20,16 +20,16 @@ const sessionRoutes = require('../src/routes/sessions');
 describe('Baseline computation and clamping unit tests', () => {
   it('computes rom_min, rom_max, rom_mean, rom_sd, mean_velocity, mean_rep_duration_s, consistency_cv', () => {
     const reps = [
-      { peak_flex_angle: 40, peak_extend_angle: 140, duration_s: 2.0 }, // rom=100, vel=50
-      { peak_flex_angle: 45, peak_extend_angle: 135, duration_s: 1.5 }, // rom=90,  vel=60
-      { peak_flex_angle: 40, peak_extend_angle: 140, duration_s: 2.0 }, // rom=100, vel=50
-      { peak_flex_angle: 35, peak_extend_angle: 145, duration_s: 2.5 }, // rom=110, vel=44
-      { peak_flex_angle: 40, peak_extend_angle: 140, duration_s: 2.0 }  // rom=100, vel=50
+      { peak_flex_angle: 40, peak_extend_angle: 140, duration_s: 2.0 }, // amp=100, vel=50
+      { peak_flex_angle: 45, peak_extend_angle: 135, duration_s: 1.5 }, // amp=90,  vel=60
+      { peak_flex_angle: 40, peak_extend_angle: 140, duration_s: 2.0 }, // amp=100, vel=50
+      { peak_flex_angle: 35, peak_extend_angle: 145, duration_s: 2.5 }, // amp=110, vel=44
+      { peak_flex_angle: 40, peak_extend_angle: 140, duration_s: 2.0 }  // amp=100, vel=50
     ];
     const m = computeBaselineMetrics(reps);
     assert.equal(m.n_reps, 5);
-    assert.equal(m.rom_min, 90);
-    assert.equal(m.rom_max, 110);
+    assert.equal(m.rom_min, 35);
+    assert.equal(m.rom_max, 145);
     assert.equal(m.rom_mean, 100);
     // variance = (0 + 100 + 0 + 100 + 0)/5 = 40 -> sd = sqrt(40) ~= 6.32
     assert.equal(m.rom_sd, 6.32);
@@ -38,24 +38,38 @@ describe('Baseline computation and clamping unit tests', () => {
     assert.equal(m.consistency_cv, 0.0632);
   });
 
-  it('clamps baseline-derived range (mean +/- k*SD) inside clinical safety envelope and never widens it', () => {
-    const envelope = { safe_min: 30, safe_max: 150 };
+  it('clamps baseline-derived range (rom_min - k*SD, rom_max + k*SD) inside clinical safety envelope and derives adaptive phase thresholds', () => {
+    const envelope = { safe_min: 30, safe_max: 150, phase_low_threshold: 45, phase_high_threshold: 135 };
 
-    // Case 1: Strictly inside envelope
-    const narrow = computeEffectiveSafeRange(envelope, { rom_mean: 90, rom_sd: 10 }, 2);
-    assert.deepEqual(narrow, { safe_min: 70, safe_max: 110, mode: 'adaptive' });
+    // Case 1: Strictly inside envelope (70 - 2*0 = 70, 120 + 2*0 = 120)
+    const limited = computeEffectiveSafeRange(envelope, { rom_min: 70, rom_max: 120, rom_sd: 0 }, 2);
+    assert.deepEqual(limited, {
+      safe_min: 70,
+      safe_max: 120,
+      phase_low_threshold: 77.5,
+      phase_high_threshold: 112.5,
+      mode: 'adaptive'
+    });
 
-    // Case 2: Configurable k=1 narrows further
-    const narrowK1 = computeEffectiveSafeRange(envelope, { rom_mean: 90, rom_sd: 10 }, 1);
-    assert.deepEqual(narrowK1, { safe_min: 80, safe_max: 100, mode: 'adaptive' });
+    // Case 2: With SD=5, k=2 -> [60, 130]
+    const withMargin = computeEffectiveSafeRange(envelope, { rom_min: 70, rom_max: 120, rom_sd: 5 }, 2);
+    assert.deepEqual(withMargin, {
+      safe_min: 60,
+      safe_max: 130,
+      phase_low_threshold: 70.5,
+      phase_high_threshold: 119.5,
+      mode: 'adaptive'
+    });
 
     // Case 3: Would exceed both sides -> clamped to clinical envelope [30, 150]
-    const wide = computeEffectiveSafeRange(envelope, { rom_mean: 95, rom_sd: 40 }, 2);
-    assert.deepEqual(wide, { safe_min: 30, safe_max: 150, mode: 'adaptive' });
-
-    // Case 4: Exceeds only upper side -> lower stays adapted, upper clamped to 150
-    const upperWide = computeEffectiveSafeRange(envelope, { rom_mean: 120, rom_sd: 20 }, 2);
-    assert.deepEqual(upperWide, { safe_min: 80, safe_max: 150, mode: 'adaptive' });
+    const wide = computeEffectiveSafeRange(envelope, { rom_min: 40, rom_max: 140, rom_sd: 20 }, 2);
+    assert.deepEqual(wide, {
+      safe_min: 30,
+      safe_max: 150,
+      phase_low_threshold: 48,
+      phase_high_threshold: 132,
+      mode: 'adaptive'
+    });
   });
 });
 
@@ -116,6 +130,79 @@ describe('Fixed-mode rep-counting regression test (recorded fixture)', () => {
       { rep_number: 3, peak_flex_angle: 20, peak_extend_angle: 144, was_safe: false },
       { rep_number: 4, peak_flex_angle: 38, peak_extend_angle: 146, was_safe: true }
     ]);
+  });
+
+  it('limited-ROM patient (70-120 deg) calibrates via peak/valley detection and completes every rep in adaptive mode', async () => {
+    const repEngineUrl = pathToFileURL(
+      path.resolve(__dirname, '../../frontend/src/cv-engine/repEngine.js')
+    ).href;
+    const { createRepTracker } = await import(repEngineUrl);
+
+    const bicepCurlConfig = {
+      landmark_triplet: ['12', '14', '16'],
+      safe_min: 30,
+      safe_max: 150,
+      phase_low_threshold: 45,
+      phase_high_threshold: 135
+    };
+
+    // 5 calibration reps oscillating 70-120 deg (never crosses fixed 45 or 135!)
+    const calTracker = createRepTracker({
+      trackingConfig: bicepCurlConfig,
+      isCalibration: true,
+      targetReps: 5
+    });
+
+    const calFrames = [];
+    let t = 0;
+    for (let r = 0; r < 5; r++) {
+      calFrames.push({ angle: 120, t }); t += 400;
+      calFrames.push({ angle: 95, t });  t += 400;
+      calFrames.push({ angle: 70, t });  t += 400;
+      calFrames.push({ angle: 95, t });  t += 400;
+      calFrames.push({ angle: 120, t }); t += 400;
+    }
+
+    for (const f of calFrames) {
+      calTracker.processFrame(f.angle, f.t);
+    }
+
+    const calSummary = calTracker.getSummary();
+    assert.equal(calSummary.reps, 5);
+    const metrics = computeBaselineMetrics(calSummary.calibrationReps);
+    assert.equal(metrics.rom_min, 70);
+    assert.equal(metrics.rom_max, 120);
+    assert.equal(metrics.rom_mean, 50);
+
+    const approvedBaseline = { ...metrics, status: 'approved' };
+
+    // Fixed mode on the same 70-120 deg sequence counts 0 reps
+    const fixedTracker = createRepTracker({
+      trackingConfig: bicepCurlConfig,
+      thresholdMode: 'fixed',
+      baseline: approvedBaseline,
+      targetReps: 3
+    });
+    // Adaptive mode counts every rep (3/3)
+    const adaptiveTracker = createRepTracker({
+      trackingConfig: bicepCurlConfig,
+      thresholdMode: 'adaptive',
+      baseline: approvedBaseline,
+      targetReps: 3
+    });
+
+    let t2 = 0;
+    for (let r = 0; r < 3; r++) {
+      for (const angle of [120, 95, 70, 95, 120]) {
+        fixedTracker.processFrame(angle, t2);
+        adaptiveTracker.processFrame(angle, t2);
+        t2 += 400;
+      }
+    }
+
+    assert.equal(fixedTracker.getSummary().reps, 0);
+    assert.equal(adaptiveTracker.getSummary().reps, 3);
+    assert.equal(adaptiveTracker.getSummary().safeRepsCount, 3);
   });
 });
 
