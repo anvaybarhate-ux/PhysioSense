@@ -5,6 +5,7 @@ const Plan = require('../db/Plan');
 const Session = require('../db/Session');
 const Exercise = require('../db/Exercise');
 const PatientBaseline = require('../db/PatientBaseline');
+const Alert = require('../db/Alert');
 const AuditLog = require('../db/AuditLog');
 const { validateTrackingConfig } = require('../utils/trackingConfig');
 const {
@@ -13,16 +14,19 @@ const {
   validateLimitOverrides,
   computeEffectiveInjuryLimits
 } = require('../config/injuryProfiles');
+const { buildLongitudinalSeries, analyzeLongitudinalTrends } = require('../utils/longitudinal');
 const { authenticate, requireRole, requireVerifiedDoctor, verifyDoctorPatientLink, verifyExerciseApproved } = require('../auth/middleware');
 
 // Apply generic doctor auth middleware to all routes in this file
 router.use(authenticate, requireRole(['doctor']), requireVerifiedDoctor);
 
 // GET /api/doctor/patients/all
-// Fetch all registered patients for the assignment dropdown
+// Fetch all registered patients for the assignment dropdown (excludes synthetic by default)
 router.get('/patients/all', async (req, res) => {
   try {
-    const patients = await User.find({ role: 'patient' }).select('_id name email');
+    const filter = { role: 'patient' };
+    if (req.query.includeSynthetic !== 'true') filter.synthetic = { $ne: true };
+    const patients = await User.find(filter).select('_id name email synthetic');
     res.json(patients);
   } catch (error) {
     console.error(error);
@@ -31,17 +35,20 @@ router.get('/patients/all', async (req, res) => {
 });
 
 // GET /api/doctor/patients
-// Fetch patients specifically linked to this doctor via an active plan
+// Fetch patients specifically linked to this doctor via an active plan (excludes synthetic by default)
 router.get('/patients', async (req, res) => {
   try {
-    // Find unique patient IDs from plans belonging to this doctor
-    const plans = await Plan.find({ doctor_id: req.user.id }).populate('patient_id', '_id name email');
+    const planFilter = { doctor_id: req.user.id };
+    if (req.query.includeSynthetic !== 'true') planFilter.synthetic = { $ne: true };
+    const plans = await Plan.find(planFilter).populate('patient_id', '_id name email synthetic');
     
     // Deduplicate patients (in case of multiple historical plans, though we replace them)
     const patientMap = new Map();
     plans.forEach(plan => {
       if (plan.patient_id && !patientMap.has(plan.patient_id._id.toString())) {
-        patientMap.set(plan.patient_id._id.toString(), plan.patient_id);
+        if (req.query.includeSynthetic === 'true' || !plan.patient_id.synthetic) {
+          patientMap.set(plan.patient_id._id.toString(), plan.patient_id);
+        }
       }
     });
 
@@ -143,17 +150,23 @@ router.get('/patients/:patientId/trends', verifyDoctorPatientLink, async (req, r
       return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'No active plan' }});
     }
 
+    const sessionFilter = {
+      patient_id: req.params.patientId,
+      plan_id: activePlan._id,
+      self_guided: { $ne: true }
+    };
+    if (req.query.includeSynthetic !== 'true') {
+      sessionFilter.synthetic = { $ne: true };
+    }
+
     const [sessions, selfGuidedSessions, approvedBaselines] = await Promise.all([
-      Session.find({
-        patient_id: req.params.patientId,
-        plan_id: activePlan._id,
-        self_guided: { $ne: true }
-      })
+      Session.find(sessionFilter)
         .populate('exercise_id', 'name')
         .sort({ createdAt: -1 }),
       Session.find({
         patient_id: req.params.patientId,
-        self_guided: true
+        self_guided: true,
+        synthetic: { $ne: true }
       })
         .populate('exercise_id', 'name')
         .sort({ createdAt: -1 }),
@@ -382,6 +395,116 @@ router.patch('/baselines/:baselineId/reject', async (req, res) => {
   } catch (error) {
     console.error('Reject baseline error:', error);
     res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to reject baseline' } });
+  }
+});
+
+// GET /api/doctor/patients/:patientId/longitudinal
+router.get('/patients/:patientId/longitudinal', verifyDoctorPatientLink, async (req, res) => {
+  try {
+    const windowSize = Math.max(2, parseInt(req.query.n, 10) || 5);
+    const activePlan = await Plan.findOne({
+      doctor_id: req.user.id,
+      patient_id: req.params.patientId,
+      active: true
+    }).populate('items.exercise_id', 'name');
+
+    if (!activePlan) {
+      return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'No active plan' } });
+    }
+
+    const sessionFilter = {
+      patient_id: req.params.patientId,
+      plan_id: activePlan._id
+    };
+    if (req.query.includeSynthetic !== 'true') {
+      sessionFilter.synthetic = { $ne: true };
+    }
+
+    const sessions = await Session.find(sessionFilter)
+      .populate('exercise_id', 'name')
+      .sort({ createdAt: 1 })
+      .lean();
+
+    const byExercise = new Map();
+    for (const s of sessions) {
+      const exId = s.exercise_id?._id?.toString() || s.exercise_id?.toString();
+      if (!exId) continue;
+      if (!byExercise.has(exId)) {
+        byExercise.set(exId, {
+          exercise_id: exId,
+          exercise_name: s.exercise_id?.name || 'Exercise',
+          sessions: []
+        });
+      }
+      byExercise.get(exId).sessions.push(s);
+    }
+
+    const exercises = Array.from(byExercise.values()).map(group => {
+      const series = buildLongitudinalSeries(group.sessions, activePlan);
+      const analysis = analyzeLongitudinalTrends(series, { windowSize });
+      return {
+        exercise_id: group.exercise_id,
+        exercise_name: group.exercise_name,
+        series,
+        analysis
+      };
+    });
+
+    res.json({
+      patient_id: req.params.patientId,
+      window_size: windowSize,
+      exercises
+    });
+  } catch (error) {
+    console.error('Fetch longitudinal trends error:', error);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to fetch longitudinal trends' } });
+  }
+});
+
+// GET /api/doctor/alerts
+router.get('/alerts', async (req, res) => {
+  try {
+    const filter = { doctor_id: req.user.id, resolved: false };
+    if (req.query.includeSynthetic !== 'true') {
+      filter.synthetic = { $ne: true };
+    }
+    const alerts = await Alert.find(filter)
+      .populate('patient_id', 'name email')
+      .populate('exercise_id', 'name')
+      .sort({ created_at: -1 });
+    res.json(alerts);
+  } catch (error) {
+    console.error('Fetch alerts error:', error);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to fetch alerts' } });
+  }
+});
+
+// PATCH /api/doctor/alerts/:alertId/acknowledge
+router.patch('/alerts/:alertId/acknowledge', async (req, res) => {
+  try {
+    const alert = await Alert.findById(req.params.alertId);
+    if (!alert) {
+      return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Alert not found' } });
+    }
+    if (alert.doctor_id.toString() !== req.user.id) {
+      return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Not authorized to acknowledge this alert' } });
+    }
+
+    alert.resolved = true;
+    alert.resolved_at = new Date();
+    await alert.save();
+
+    await AuditLog.create({
+      actor_id: req.user.id,
+      action: 'ACKNOWLEDGE_ALERT',
+      target_type: 'Alert',
+      target_id: alert._id
+    });
+
+    res.json(alert);
+  } catch (error) {
+    console.error('Acknowledge alert error:', error);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to acknowledge alert' } });
   }
 });
 

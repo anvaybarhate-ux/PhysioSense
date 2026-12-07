@@ -19,7 +19,8 @@ const PlanSchema = new mongoose.Schema({
       safe_max: Number
     }
   }],
-  active: { type: Boolean, default: true }
+  active: { type: Boolean, default: true },
+  synthetic: { type: Boolean, default: false }
 });
 
 module.exports = mongoose.model('Plan', PlanSchema);

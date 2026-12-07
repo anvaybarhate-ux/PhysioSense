@@ -13,12 +13,12 @@ router.use(authenticate, requireRole(['admin']));
 // Returns aggregate statistics
 router.get('/stats', async (req, res) => {
   try {
-    const patientCount = await User.countDocuments({ role: 'patient' });
-    const doctorCount = await User.countDocuments({ role: 'doctor' });
+    const patientCount = await User.countDocuments({ role: 'patient', synthetic: { $ne: true } });
+    const doctorCount = await User.countDocuments({ role: 'doctor', synthetic: { $ne: true } });
     
     const oneWeekAgo = new Date();
     oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
-    const sessionsThisWeek = await Session.countDocuments({ createdAt: { $gte: oneWeekAgo } });
+    const sessionsThisWeek = await Session.countDocuments({ createdAt: { $gte: oneWeekAgo }, synthetic: { $ne: true } });
     
     const pendingDoctors = await User.countDocuments({ role: 'doctor', is_verified: false });
     const pendingExercises = await Exercise.countDocuments({ source: 'library', approved_by_admin: false });

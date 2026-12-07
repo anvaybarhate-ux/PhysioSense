@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useAuth } from '../../context/AuthContext';
+import { API_BASE_URL } from '../../config/api';
 import PatientList from './PatientList';
 import PatientTrends from './PatientTrends';
 import PlanAssignmentForm from './PlanAssignmentForm';
@@ -6,8 +8,39 @@ import PendingPersonalExercises from './PendingPersonalExercises';
 import PendingBaselines from './PendingBaselines';
 
 export default function DoctorDashboard() {
-  const [activeTab, setActiveTab] = useState('patients'); // 'patients', 'trends', 'assign', 'pending_exercises'
+  const { token } = useAuth();
+  const [activeTab, setActiveTab] = useState('patients'); // 'patients', 'trends', 'assign', 'pending_exercises', 'pending_baselines', 'alerts'
   const [selectedPatientId, setSelectedPatientId] = useState(null);
+  const [alerts, setAlerts] = useState([]);
+
+  const loadAlerts = async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/doctor/alerts`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (res.ok) setAlerts(await res.json());
+    } catch (err) {
+      console.error('Failed to load alerts', err);
+    }
+  };
+
+  useEffect(() => {
+    if (token) loadAlerts();
+  }, [token]);
+
+  const handleAcknowledgeAlert = async (alertId) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/doctor/alerts/${alertId}/acknowledge`, {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (res.ok) {
+        setAlerts(prev => prev.filter(a => a._id !== alertId));
+      }
+    } catch (err) {
+      console.error('Failed to acknowledge alert', err);
+    }
+  };
 
   const handleSelectPatientForTrends = (patientId) => {
     setSelectedPatientId(patientId);
@@ -42,6 +75,12 @@ export default function DoctorDashboard() {
         >
           Pending Baselines
         </button>
+        <button 
+          onClick={() => setActiveTab('alerts')}
+          style={{ fontWeight: activeTab === 'alerts' ? 'bold' : 'normal' }}
+        >
+          Alerts ({alerts.length})
+        </button>
         {selectedPatientId && (
           <button 
             onClick={() => setActiveTab('trends')}
@@ -64,6 +103,25 @@ export default function DoctorDashboard() {
         )}
         {activeTab === 'pending_baselines' && (
           <PendingBaselines />
+        )}
+        {activeTab === 'alerts' && (
+          <div>
+            <h3>Open Divergence Alerts</h3>
+            <p>Decision support flags only — not clinical diagnoses.</p>
+            {alerts.length === 0 ? (
+              <p>No open alerts.</p>
+            ) : (
+              <ul>
+                {alerts.map(a => (
+                  <li key={a._id} style={{ marginBottom: '10px', border: '1px solid #ccc', padding: '10px' }}>
+                    <strong>{a.patient_id?.name || 'Patient'}</strong> ({a.exercise_id?.name || 'Exercise'}) —{' '}
+                    {a.details?.message || a.type}{' '}
+                    <button type="button" onClick={() => handleAcknowledgeAlert(a._id)}>Acknowledge</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         )}
         {activeTab === 'trends' && selectedPatientId && (
           <PatientTrends patientId={selectedPatientId} />

@@ -2,9 +2,12 @@ const express = require('express');
 const router = express.Router();
 const Session = require('../db/Session');
 const Exercise = require('../db/Exercise');
+const Plan = require('../db/Plan');
+const Alert = require('../db/Alert');
 const { validateAssessmentBreakdown } = require('../utils/validateBreakdown');
 const { VALID_INJURY_PROFILES } = require('../config/injuryProfiles');
 const { evaluateAndAwardBadges } = require('../utils/gamification');
+const { buildLongitudinalSeries, analyzeLongitudinalTrends } = require('../utils/longitudinal');
 const { authenticate, requireRole, verifyPatientPlanOwnership, verifyExerciseInPlan } = require('../auth/middleware');
 
 const runPlanMiddlewareIfNeeded = (req, res, next) => {
@@ -129,6 +132,34 @@ router.post('/', authenticate, requireRole(['patient', 'public']), runPlanMiddle
       patientId: req.user.id,
       timeZone: req.body.time_zone || 'UTC'
     });
+
+    // Check for longitudinal divergence and create an Alert for the doctor if triggered
+    if (session.plan_id && !session.synthetic) {
+      const plan = await Plan.findById(session.plan_id).lean();
+      if (plan?.doctor_id) {
+        const recent = await Session.find({
+          patient_id: req.user.id,
+          plan_id: session.plan_id,
+          exercise_id: session.exercise_id,
+          synthetic: { $ne: true }
+        })
+          .sort({ createdAt: 1 })
+          .lean();
+
+        const series = buildLongitudinalSeries(recent, plan);
+        const analysis = analyzeLongitudinalTrends(series, { windowSize: 5 });
+        if (analysis.flag === 'divergence') {
+          await Alert.create({
+            patient_id: req.user.id,
+            doctor_id: plan.doctor_id,
+            exercise_id: session.exercise_id,
+            type: 'divergence',
+            details: analysis
+          });
+        }
+      }
+    }
+
     res.status(201).json({
       ...session.toObject(),
       newly_awarded_badges: progress.newly_awarded
