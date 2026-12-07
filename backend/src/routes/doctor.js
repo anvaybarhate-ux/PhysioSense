@@ -109,21 +109,30 @@ router.get('/patients/:patientId/trends', verifyDoctorPatientLink, async (req, r
       return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'No active plan' }});
     }
 
-    const sessions = await Session.find({ 
-      patient_id: req.params.patientId,
-      plan_id: activePlan._id 
-    })
-    .populate('exercise_id', 'name')
-    .sort({ createdAt: -1 });
-
-    const approvedBaselines = await PatientBaseline.find({
-      patient_id: req.params.patientId,
-      status: 'approved'
-    }).sort({ created_at: -1 });
+    const [sessions, selfGuidedSessions, approvedBaselines] = await Promise.all([
+      Session.find({
+        patient_id: req.params.patientId,
+        plan_id: activePlan._id,
+        self_guided: { $ne: true }
+      })
+        .populate('exercise_id', 'name')
+        .sort({ createdAt: -1 }),
+      Session.find({
+        patient_id: req.params.patientId,
+        self_guided: true
+      })
+        .populate('exercise_id', 'name')
+        .sort({ createdAt: -1 }),
+      PatientBaseline.find({
+        patient_id: req.params.patientId,
+        status: 'approved'
+      }).sort({ created_at: -1 })
+    ]);
 
     res.json({
       activePlan,
       sessions,
+      selfGuidedSessions,
       approvedBaselines
     });
   } catch (error) {

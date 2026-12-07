@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import CameraView from './portals/patient/CameraView.jsx';
 import SubmitPersonalExercise from './portals/patient/SubmitPersonalExercise.jsx';
+import SelfGuidedPractice from './portals/patient/self-guided-practice/SelfGuidedPractice.jsx';
 import AuthPortal from './portals/AuthPortal.jsx';
 import DoctorDashboard from './portals/doctor/DoctorDashboard.jsx';
 import AdminDashboard from './portals/admin/AdminDashboard.jsx';
@@ -38,9 +39,16 @@ function AppContent() {
         <div>
           <div style={{ padding: '10px' }}>
             <button onClick={() => setPatientTab('camera')}>Workout Camera</button>{' '}
+            <button onClick={() => setPatientTab('self_guided')}>Self-Guided</button>{' '}
             <button onClick={() => setPatientTab('personal')}>Submit Personal Exercise</button>
           </div>
-          {patientTab === 'camera' ? <CameraView /> : <SubmitPersonalExercise />}
+          {patientTab === 'camera' ? (
+            <CameraView />
+          ) : patientTab === 'self_guided' ? (
+            <SelfGuidedPractice />
+          ) : (
+            <SubmitPersonalExercise />
+          )}
         </div>
       ) : user.role === 'doctor' ? (
         user.is_verified ? <DoctorDashboard /> : (
@@ -53,6 +61,8 @@ function AppContent() {
         )
       ) : user.role === 'admin' ? (
         <AdminDashboard />
+      ) : user.role === 'public' ? (
+        <SelfGuidedPractice />
       ) : (
         <div style={{ padding: '20px' }}>
           <h2>{user.role} Dashboard</h2>

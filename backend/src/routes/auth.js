@@ -13,8 +13,8 @@ router.post('/register', async (req, res) => {
       return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Missing fields' } });
     }
 
-    if (!['patient', 'doctor'].includes(role)) {
-      return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Role must be patient or doctor' } });
+    if (!['patient', 'doctor', 'public'].includes(role)) {
+      return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Role must be patient, doctor, or public' } });
     }
 
     const existingUser = await User.findOne({ email });

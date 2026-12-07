@@ -42,9 +42,9 @@
 
 ## 📍 Current Status (always keep this block up to date — overwrite this section only)
 
-- **Current Phase:** Phase 5 / Feature Branch `feat/tracking-robustness` (CV Tracking Robustness & Safety Gates)
-- **Last worked on:** Implemented One-Euro filter (`smoothing_mode = ema | one_euro`, default `ema`), configurable `min_rep_duration_ms` with `injuryProfile` max override, webcam `frameRate` (`ideal: 30, min: 24`) + FPS / `'Slow device'` notice, framing gate (`visibility >= 0.65`, `x/y in [0.05, 0.95]`) with mid-rep abort, 1s readiness check (`visibility >= 0.7`, 3s low-light warning), `pose_model = lite | full` + 100-frame benchmark with `< 20 fps` auto-fallback, and optional `angle_space = 2d | 3d` (`worldLandmarks`) with mixed-space doctor warning.
-- **Next up:** Review `feat/tracking-robustness` and run the in-browser 100-frame `lite` vs `full` benchmark in Chrome.
+- **Current Phase:** Phase 5 / Feature Branch `feat/self-guided` (Self-Guided Library & Public Role)
+- **Last worked on:** Added `'public'` role to `User`, `auth.js`, `AuthPortal.jsx`, and `App.jsx`; built `SelfGuidedPractice.jsx` in `frontend/src/portals/patient/self-guided-practice/` (approved library exercises grouped by `body_part`, demo video link, disclaimer, separate session history); updated `CameraView.jsx` to support `selfGuidedExercise` (default `tracking_config`, pain rating collected, no baselines/injury profiles); updated `POST /api/sessions` and `GET /api/sessions/self-guided` for `self_guided: true, plan_id: null` with approved-library-only enforcement; excluded self-guided sessions from doctor adherence (`doctor.js`, `PatientTrends.jsx`); added `backend/tests/selfGuided.test.js` (29/29 tests passing).
+- **Next up:** Review `feat/self-guided` and merge into `main`, or proceed to Phase 7 visual polish.
 - **Blocking issues:** None currently
 - **Tracked Follow-up:** Resolved: Doctor-facing "Pending Personal Exercises" approval view is now implemented in `DoctorDashboard.jsx` / `PendingPersonalExercises.jsx`.
 - **Note:** A styled hero component (`PhysioSenseHero.jsx`) and a cream/sage Bolt hero prototype already exist but are intentionally NOT wired into the app yet — they're parked for Phase 7
@@ -52,6 +52,38 @@
 ---
 
 ## Log (newest entries at the top)
+
+### [2026-12-07] — Self-Guided Library & Public Role (`feat/self-guided`)
+**Phase:** Phase 5 (Differentiator — Self-Guided Practice & Public Portal)
+**Done by:** Antigravity
+
+**What changed:**
+- **Public Role (`User.js`, `auth.js`, `AuthPortal.jsx`, `App.jsx`):** Added `'public'` to `User.role` enum and registration; public users never appear in doctor patient lists (`GET /api/doctor/patients/all` filters `role: 'patient'`).
+- **Self-Guided Session Mode (`Session.js`, `sessions.js`, `doctor.js`):** Added `self_guided` boolean to `Session`. `POST /api/sessions` accepts `self_guided: true` with `plan_id: null` for `public` or `patient` roles, skips plan-ownership checks only in that mode, and requires an approved library exercise (`source: 'library', approved_by_admin: true, status: 'approved'`). Added `GET /api/sessions/self-guided`. Excluded `self_guided: true` sessions from doctor adherence/trends (`GET /api/doctor/patients/:id/trends`).
+- **Self-Guided UI (`SelfGuidedPractice.jsx`, `CameraView.jsx`, `PatientTrends.jsx`):** Built `SelfGuidedPractice.jsx` grouping approved library exercises by `body_part` with demo video links, visible disclaimer (`"General exercise guidance, not medical advice. Stop if you feel pain."`), and separate self-guided history. Reused `CameraView.jsx` with `selfGuidedExercise` prop (fixed default `tracking_config`, pain rating collected).
+- **Tests (`backend/tests/selfGuided.test.js`):** Verified public users never appear in doctor lists, self-guided rejects pending/personal exercises, normal mode enforces plan checks, and self-guided sessions are excluded from doctor adherence (29/29 total tests passing).
+
+**Files touched:**
+- `backend/src/db/Session.js`, `User.js`
+- `backend/src/routes/auth.js`, `doctor.js`, `sessions.js`
+- `backend/tests/selfGuided.test.js`
+- `frontend/src/App.jsx`
+- `frontend/src/portals/AuthPortal.jsx`
+- `frontend/src/portals/doctor/PatientTrends.jsx`
+- `frontend/src/portals/patient/CameraView.jsx`
+- `frontend/src/portals/patient/self-guided-practice/SelfGuidedPractice.jsx`
+- `memory.md`
+
+**Why / decisions made:**
+- Reused `CameraView.jsx` via `selfGuidedExercise` prop rather than duplicating MediaPipe/repEngine setup, disabling adaptive baselines and injury-profile overrides when in self-guided mode.
+
+**Next steps:**
+- Review `feat/self-guided` and merge into `main`.
+
+**Open issues / questions:**
+- None.
+
+---
 
 ### [2026-12-07] — Tracking Robustness, Framing/Readiness Gates & Optional 3D Angle (`feat/tracking-robustness`)
 **Phase:** Phase 5 (CV Robustness)

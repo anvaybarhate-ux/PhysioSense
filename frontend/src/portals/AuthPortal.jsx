@@ -56,6 +56,7 @@ export default function AuthPortal() {
             <select value={formData.role} onChange={e => setFormData({...formData, role: e.target.value})}>
               <option value="patient">Patient</option>
               <option value="doctor">Doctor</option>
+              <option value="public">Public (Self-Guided)</option>
             </select>
           </>
         )}
