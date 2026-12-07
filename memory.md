@@ -42,9 +42,9 @@
 
 ## 📍 Current Status (always keep this block up to date — overwrite this section only)
 
-- **Current Phase:** Phase 5 / Feature Branch `feat/tracking-robustness` (CV Tracking Robustness & Safety Gates)
-- **Last worked on:** Implemented One-Euro filter (`smoothing_mode = ema | one_euro`, default `ema`), configurable `min_rep_duration_ms` with `injuryProfile` max override, webcam `frameRate` (`ideal: 30, min: 24`) + FPS / `'Slow device'` notice, framing gate (`visibility >= 0.65`, `x/y in [0.05, 0.95]`) with mid-rep abort, 1s readiness check (`visibility >= 0.7`, 3s low-light warning), `pose_model = lite | full` + 100-frame benchmark with `< 20 fps` auto-fallback, and optional `angle_space = 2d | 3d` (`worldLandmarks`) with mixed-space doctor warning.
-- **Next up:** Review `feat/tracking-robustness` and run the in-browser 100-frame `lite` vs `full` benchmark in Chrome.
+- **Current Phase:** Phase 5 / Feature Branch `feat/pdf-report` (PDF Progress Reports)
+- **Last worked on:** Installed `pdfkit`, built `backend/src/reporting/pdfReport.js` (patient/doctor/plan/date range/adherence/session table, `pdfkit` vector trend lines for Form Score & Pain, longitudinal flags, template-based summary with optional anonymized `LLM_API_KEY` fallback), added `GET /api/doctor/patients/:patientId/report.pdf` (ownership-checked) and `GET /api/patient/report.pdf`, added Download PDF Report buttons in `PatientTrends.jsx` and `CameraView.jsx`, and added `backend/tests/pdfReport.test.js` (30/30 tests passing).
+- **Next up:** Review `feat/pdf-report` and merge into `main`, or proceed to Phase 7 visual polish.
 - **Blocking issues:** None currently
 - **Tracked Follow-up:** Resolved: Doctor-facing "Pending Personal Exercises" approval view is now implemented in `DoctorDashboard.jsx` / `PendingPersonalExercises.jsx`.
 - **Note:** A styled hero component (`PhysioSenseHero.jsx`) and a cream/sage Bolt hero prototype already exist but are intentionally NOT wired into the app yet — they're parked for Phase 7
@@ -52,6 +52,36 @@
 ---
 
 ## Log (newest entries at the top)
+
+### [2026-12-07] — PDF Progress Reports (`feat/pdf-report`)
+**Phase:** Phase 5 (Differentiator — PDF Report Generation)
+**Done by:** Antigravity
+
+**What changed:**
+- **PDF Generator (`backend/src/reporting/pdfReport.js`):** Installed `pdfkit` (logged per `rules.md`). Implemented `buildPatientReportPdf` rendering patient name, doctor name, active plan, date range, 7-day adherence, summary paragraph, longitudinal flags, `pdfkit` vector trend lines for Form Score (0–100%) and Pain (0–10), and session history table. Implemented `generateSummaryParagraph` using a template by default, optionally sending only aggregated numbers (no names, emails, or IDs) when `LLM_API_KEY` is set, with automatic template fallback on any error.
+- **Routes (`doctor.js`, `patient.js`):** Added `GET /api/doctor/patients/:patientId/report.pdf` (`verifyDoctorPatientLink`) and `GET /api/patient/report.pdf` (`requireRole(['patient'])`), returning `application/pdf`.
+- **Frontend (`PatientTrends.jsx`, `CameraView.jsx`):** Added `Download PDF Report` button on Doctor `PatientTrends` and `Download My Report (PDF)` button on Patient `CameraView`.
+- **Tests (`backend/tests/pdfReport.test.js`):** Verified template default, `LLM_API_KEY` error fallback & no-PII payload, `application/pdf` (`%PDF-`) responses, and `403` ownership enforcement (30/30 total tests passing).
+
+**Files touched:**
+- `backend/package.json`, `package-lock.json`
+- `backend/src/reporting/pdfReport.js`
+- `backend/src/routes/doctor.js`, `patient.js`
+- `backend/tests/pdfReport.test.js`
+- `frontend/src/portals/doctor/PatientTrends.jsx`
+- `frontend/src/portals/patient/CameraView.jsx`
+- `memory.md`
+
+**Why / decisions made:**
+- Used `pdfkit` for pure-JS server-side PDF generation with vector trend charts without headless browser dependencies.
+
+**Next steps:**
+- Review `feat/pdf-report` and merge into `main`.
+
+**Open issues / questions:**
+- None.
+
+---
 
 ### [2026-12-07] — Tracking Robustness, Framing/Readiness Gates & Optional 3D Angle (`feat/tracking-robustness`)
 **Phase:** Phase 5 (CV Robustness)

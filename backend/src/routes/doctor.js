@@ -7,6 +7,7 @@ const Exercise = require('../db/Exercise');
 const PatientBaseline = require('../db/PatientBaseline');
 const AuditLog = require('../db/AuditLog');
 const { validateTrackingConfig } = require('../utils/trackingConfig');
+const { buildPatientReportPdf } = require('../reporting/pdfReport');
 const { authenticate, requireRole, requireVerifiedDoctor, verifyDoctorPatientLink, verifyExerciseApproved } = require('../auth/middleware');
 
 // Apply generic doctor auth middleware to all routes in this file
@@ -339,6 +340,47 @@ router.patch('/baselines/:baselineId/reject', async (req, res) => {
   } catch (error) {
     console.error('Reject baseline error:', error);
     res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to reject baseline' } });
+  }
+});
+
+// GET /api/doctor/patients/:patientId/report.pdf
+router.get('/patients/:patientId/report.pdf', verifyDoctorPatientLink, async (req, res) => {
+  try {
+    const activePlan = await Plan.findOne({
+      doctor_id: req.user.id,
+      patient_id: req.params.patientId,
+      active: true
+    })
+      .populate('patient_id', 'name email')
+      .populate('doctor_id', 'name email')
+      .populate('items.exercise_id', 'name');
+
+    if (!activePlan) {
+      return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'No active plan' } });
+    }
+
+    const sessions = await Session.find({
+      patient_id: req.params.patientId,
+      plan_id: activePlan._id,
+      synthetic: { $ne: true }
+    })
+      .populate('exercise_id', 'name')
+      .sort({ createdAt: 1 })
+      .lean();
+
+    const pdfBuffer = await buildPatientReportPdf({
+      patient: activePlan.patient_id,
+      doctor: activePlan.doctor_id,
+      plan: activePlan,
+      sessions
+    });
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="physiosense-report-${req.params.patientId}.pdf"`);
+    res.send(pdfBuffer);
+  } catch (error) {
+    console.error('Doctor PDF report error:', error);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to generate PDF report' } });
   }
 });
 
