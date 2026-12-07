@@ -155,9 +155,9 @@ const CSS = `
   font-size:20px;font-weight:700;letter-spacing:-.02em;color:var(--ink);text-decoration:none;
 }
 .phy-hero .brand-mark{
-  width:32px;height:32px;border-radius:9px;background:#ffffff;
-  border:1px solid rgba(24,48,36,.12);
-  display:grid;place-items:center;padding:3px;
+  width:30px;height:30px;border-radius:8px;background:var(--route);
+  display:grid;place-items:center;padding:5px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.25);
 }
 .phy-hero .brand-mark img{width:100%;height:100%;display:block}
 .phy-hero .links{display:flex;gap:28px;font-size:14.5px;font-weight:500;color:var(--ink2);align-items:center}
@@ -223,10 +223,9 @@ const CSS = `
   width:52px;height:52px;
 }
 .phy-hero .btile{
-  width:100%;height:100%;border-radius:15px;background:#ffffff;
-  border:1px solid rgba(var(--ac),.22);padding:6px;
-  display:grid;place-items:center;
-  box-shadow:0 0 0 5px rgba(255,255,255,.68),0 0 0 6px rgba(var(--ac),.18),0 16px 30px -12px rgba(var(--ac),.55);
+  width:100%;height:100%;border-radius:15px;background:var(--route);
+  padding:10px;display:grid;place-items:center;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 0 0 5px rgba(255,255,255,.68),0 0 0 6px rgba(var(--ac),.18),0 16px 30px -12px rgba(var(--ac),.75);
 }
 .phy-hero .btile img{width:100%;height:100%;display:block}
 .phy-hero .compose{position:absolute;z-index:7;left:50%;pointer-events:none}
