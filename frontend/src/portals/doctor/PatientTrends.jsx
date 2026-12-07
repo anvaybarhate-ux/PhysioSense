@@ -8,6 +8,7 @@ export default function PatientTrends({ patientId }) {
   const [activePlan, setActivePlan] = useState(null);
   const [sessions, setSessions] = useState([]);
   const [approvedBaselines, setApprovedBaselines] = useState([]);
+  const [includeLowConfidence, setIncludeLowConfidence] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -37,11 +38,27 @@ export default function PatientTrends({ patientId }) {
   if (loading) return <div>Loading patient trends...</div>;
   if (error) return <div style={{ color: 'red' }}>Error: {error}</div>;
 
+  const isLowConfidenceSession = (s) =>
+    Boolean(
+      s.low_confidence ||
+        (s.confidence != null && s.confidence < 0.6) ||
+        (Array.isArray(s.landmark_summary) && s.landmark_summary.some(r => r && r.low_confidence))
+    );
+
+  const filteredSessions = includeLowConfidence
+    ? sessions
+    : sessions.filter(s => !isLowConfidenceSession(s));
+  const lowConfidenceCount = sessions.filter(isLowConfidenceSession).length;
+
   // Very basic adherence calculation: Sessions in last 7 days vs Expected Weekly Frequency
   const oneWeekAgo = new Date();
   oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
   
-  const sessionsThisWeek = sessions.filter(s => new Date(s.createdAt) > oneWeekAgo);
+  const sessionsThisWeek = filteredSessions.filter(s => new Date(s.createdAt) > oneWeekAgo);
+  const avgFormScore =
+    filteredSessions.length > 0
+      ? Math.round(filteredSessions.reduce((acc, s) => acc + (s.form_score || 0), 0) / filteredSessions.length)
+      : null;
   
   // Map exact dropdown values to expected weekly sessions
   const freqMap = {
@@ -100,6 +117,17 @@ export default function PatientTrends({ patientId }) {
             {adherencePercent}%
           </span>
         </p>
+        {avgFormScore !== null && (
+          <p><strong>Average Form Score:</strong> {avgFormScore}%</p>
+        )}
+        <label>
+          <input
+            type="checkbox"
+            checked={includeLowConfidence}
+            onChange={e => setIncludeLowConfidence(e.target.checked)}
+          />{' '}
+          Include low-confidence sessions ({lowConfidenceCount} flagged)
+        </label>
       </div>
 
       {latestSession && latestBreakdown && (
@@ -198,6 +226,7 @@ export default function PatientTrends({ patientId }) {
               <th>Exercise</th>
               <th>Reps</th>
               <th>Form Score</th>
+              <th>Confidence</th>
               <th>Pain (0-10)</th>
             </tr>
           </thead>
@@ -208,6 +237,10 @@ export default function PatientTrends({ patientId }) {
                 <td>{s.exercise_id?.name || 'Unknown'}</td>
                 <td>{s.reps_completed}</td>
                 <td style={{ color: s.form_score < 70 ? 'red' : 'green' }}>{s.form_score}%</td>
+                <td style={{ color: isLowConfidenceSession(s) ? 'red' : 'inherit' }}>
+                  {s.confidence != null ? `${Math.round(s.confidence * 100)}%` : 'n/a'}
+                  {isLowConfidenceSession(s) ? ' (Low confidence warning)' : ''}
+                </td>
                 <td style={{ color: s.pain_rating > 5 ? 'red' : 'inherit' }}>{s.pain_rating}</td>
               </tr>
             ))}

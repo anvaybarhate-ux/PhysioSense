@@ -42,9 +42,9 @@
 
 ## 📍 Current Status (always keep this block up to date — overwrite this section only)
 
-- **Current Phase:** Phase 5 / Feature Branch `feat/tracking-robustness` (CV Tracking Robustness & Safety Gates)
-- **Last worked on:** Implemented One-Euro filter (`smoothing_mode = ema | one_euro`, default `ema`), configurable `min_rep_duration_ms` with `injuryProfile` max override, webcam `frameRate` (`ideal: 30, min: 24`) + FPS / `'Slow device'` notice, framing gate (`visibility >= 0.65`, `x/y in [0.05, 0.95]`) with mid-rep abort, 1s readiness check (`visibility >= 0.7`, 3s low-light warning), `pose_model = lite | full` + 100-frame benchmark with `< 20 fps` auto-fallback, and optional `angle_space = 2d | 3d` (`worldLandmarks`) with mixed-space doctor warning.
-- **Next up:** Review `feat/tracking-robustness` and run the in-browser 100-frame `lite` vs `full` benchmark in Chrome.
+- **Current Phase:** Phase 5 / Feature Branch `feat/form-confidence` (Form Confidence & Stability Scoring)
+- **Last worked on:** Added per-frame landmark triplet confidence (`min` visibility), session `confidence` (fraction of frames `>= 0.65`) and `stability` (`1 - normalized jitter`), live `Good` / `Fair` / `Poor` + tip indicator in `CameraView.jsx`, `low_confidence` rep & session flags in `Session.js`/`sessions.js`, and doctor trends low-confidence warning + default exclusion from adherence/average form score with an include toggle in `PatientTrends.jsx`.
+- **Next up:** Review `feat/form-confidence` and merge or proceed to next Phase 5 feature.
 - **Blocking issues:** None currently
 - **Tracked Follow-up:** Resolved: Doctor-facing "Pending Personal Exercises" approval view is now implemented in `DoctorDashboard.jsx` / `PendingPersonalExercises.jsx`.
 - **Note:** A styled hero component (`PhysioSenseHero.jsx`) and a cream/sage Bolt hero prototype already exist but are intentionally NOT wired into the app yet — they're parked for Phase 7
@@ -52,6 +52,37 @@
 ---
 
 ## Log (newest entries at the top)
+
+### [2026-12-07] — Form Confidence & Stability Scoring (`feat/form-confidence`)
+**Phase:** Phase 5 (Differentiator — Confidence Scoring)
+**Done by:** Antigravity
+
+**What changed:**
+- **Confidence & Stability Engine (`frontend/src/cv-engine/repEngine.js`):** Added `computeFrameTripletConfidence` (min visibility across the 3 triplet landmarks), `classifyConfidenceLevel` (`Good` / `Fair` / `Poor` + actionable tip), and `createConfidenceTracker` (`confidence` = fraction of frames `>= 0.65`, `stability` = `1 - mean(|rawAngle - smoothedAngle|) / 20` clamped to `[0, 1]`, and per-rep `low_confidence` flag when confidence drops below `0.55` during a rep).
+- **Session Persistence (`Session.js`, `sessions.js`):** Added `confidence` (`0..1`), `stability` (`0..1`), and `low_confidence` (boolean) to `Session` and `POST /api/sessions`.
+- **Patient Camera View (`CameraView.jsx`):** Added live `Tracking: Good | Fair | Poor — <tip>` indicator via `useRef`, passed `{ frameConfidence, rawAngle }` into `tracker.processFrame`, and submitted `confidence`, `stability`, and `low_confidence` on session completion.
+- **Doctor Trends (`PatientTrends.jsx`):** Added low-confidence warning on affected sessions, excluded low-confidence sessions from 7-day adherence and average form score by default, and added an `"Include low-confidence sessions"` toggle checkbox.
+- **Tests (`backend/tests/formConfidence.test.js`):** Added 4 synthetic-landmark and session-persistence tests (32/32 total tests passing).
+
+**Files touched:**
+- `backend/src/db/Session.js`
+- `backend/src/routes/sessions.js`
+- `backend/tests/formConfidence.test.js`
+- `frontend/src/cv-engine/repEngine.js`
+- `frontend/src/portals/patient/CameraView.jsx`
+- `frontend/src/portals/doctor/PatientTrends.jsx`
+- `memory.md`
+
+**Why / decisions made:**
+- Only attached `low_confidence` to `landmarkSummary` items when `frameMeta` is provided so existing fixed-mode regression tests remain 100% unchanged.
+
+**Next steps:**
+- Review `feat/form-confidence` and merge into `main`.
+
+**Open issues / questions:**
+- None.
+
+---
 
 ### [2026-12-07] — Tracking Robustness, Framing/Readiness Gates & Optional 3D Angle (`feat/tracking-robustness`)
 **Phase:** Phase 5 (CV Robustness)

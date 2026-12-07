@@ -107,6 +107,85 @@ export function calculateAngle3D(a, b, c) {
   return (Math.acos(cosTheta) * 180.0) / Math.PI;
 }
 
+export function computeFrameTripletConfidence(landmarks, triplet) {
+  if (!Array.isArray(landmarks) || !Array.isArray(triplet) || triplet.length !== 3) return 0;
+  const [iA, iB, iC] = triplet.map(Number);
+  const vis = [landmarks[iA]?.visibility, landmarks[iB]?.visibility, landmarks[iC]?.visibility];
+  if (vis.some(v => !Number.isFinite(v))) return 0;
+  return Math.min(vis[0], vis[1], vis[2]);
+}
+
+export function classifyConfidenceLevel(frameConfidence, angleJitterDeg = 0) {
+  if (frameConfidence >= 0.75 && angleJitterDeg <= 6) {
+    return { level: 'Good', tip: 'Tracking looks clear.' };
+  }
+  if (frameConfidence >= 0.55 && angleJitterDeg <= 12) {
+    return { level: 'Fair', tip: 'Improve lighting or hold steady.' };
+  }
+  return {
+    level: 'Poor',
+    tip: frameConfidence < 0.55
+      ? 'Step back so your whole body is visible'
+      : 'Improve lighting to reduce jitter'
+  };
+}
+
+export function createConfidenceTracker({
+  visibilityThreshold = FRAMING_VISIBILITY_MIN,
+  poorConfidenceThreshold = 0.55,
+  maxJitterDeg = 20
+} = {}) {
+  let totalFrames = 0;
+  let aboveThresholdFrames = 0;
+  let jitterSum = 0;
+  let jitterCount = 0;
+  let currentRepHadPoor = false;
+
+  function recordFrame({ frameConfidence, rawAngle = null, smoothedAngle = null }) {
+    if (!Number.isFinite(frameConfidence)) return;
+    totalFrames += 1;
+    if (frameConfidence >= visibilityThreshold) {
+      aboveThresholdFrames += 1;
+    }
+    if (frameConfidence < poorConfidenceThreshold) {
+      currentRepHadPoor = true;
+    }
+    if (Number.isFinite(rawAngle) && Number.isFinite(smoothedAngle)) {
+      jitterSum += Math.abs(rawAngle - smoothedAngle);
+      jitterCount += 1;
+    }
+  }
+
+  function consumeRepFlag() {
+    const flag = currentRepHadPoor;
+    currentRepHadPoor = false;
+    return flag;
+  }
+
+  function resetRepFlag() {
+    currentRepHadPoor = false;
+  }
+
+  function getMetrics() {
+    const confidence = totalFrames > 0 ? Number((aboveThresholdFrames / totalFrames).toFixed(3)) : 0;
+    const meanJitterDeg = jitterCount > 0 ? jitterSum / jitterCount : 0;
+    const stability = Number(Math.max(0, Math.min(1, 1 - meanJitterDeg / maxJitterDeg)).toFixed(3));
+    return {
+      confidence,
+      stability,
+      meanJitterDeg: Number(meanJitterDeg.toFixed(2)),
+      low_confidence: confidence < 0.6
+    };
+  }
+
+  return {
+    recordFrame,
+    consumeRepFlag,
+    resetRepFlag,
+    getMetrics
+  };
+}
+
 export function getSafeState(angle, currentState, minIn, maxIn, minOut, maxOut) {
   if (currentState) {
     if (angle < minOut || angle > maxOut) return false;
@@ -590,15 +669,27 @@ export function createRepTracker({
   let secondaryAtTarget = null;
   const landmarkSummary = [];
   const repRecords = [];
+  const confidenceTracker = createConfidenceTracker();
+  let usedConfidenceMeta = false;
 
   function abortCurrentRep() {
     repState = 'START';
     currentRepSafe = true;
     currentRepAngles = { min: 180, max: 0 };
     secondaryAtTarget = null;
+    confidenceTracker.resetRepFlag();
   }
 
-  function processFrame(jointAngle, nowMs, secondaryAngle = null) {
+  function processFrame(jointAngle, nowMs, secondaryAngle = null, frameMeta = null) {
+    if (frameMeta && Number.isFinite(frameMeta.frameConfidence)) {
+      usedConfidenceMeta = true;
+      confidenceTracker.recordFrame({
+        frameConfidence: frameMeta.frameConfidence,
+        rawAngle: frameMeta.rawAngle,
+        smoothedAngle: jointAngle
+      });
+    }
+
     if (jointAngle === null || jointAngle === undefined || !Number.isFinite(jointAngle)) {
       abortCurrentRep();
       return {
@@ -661,20 +752,24 @@ export function createRepTracker({
               safeRepsCount += 1;
             }
 
+            const repLowConf = usedConfidenceMeta ? confidenceTracker.consumeRepFlag() : undefined;
+
             completedRepData = {
               rep_number: reps,
               peak_flex_angle: Math.round(currentRepAngles.min),
               peak_extend_angle: Math.round(currentRepAngles.max),
               was_safe: currentRepSafe,
               duration_s: Number((durationMs / 1000).toFixed(3)),
-              secondary_angle_at_target: secondaryAtTarget !== null ? Math.round(secondaryAtTarget) : null
+              secondary_angle_at_target: secondaryAtTarget !== null ? Math.round(secondaryAtTarget) : null,
+              ...(repLowConf !== undefined ? { low_confidence: repLowConf } : {})
             };
 
             landmarkSummary.push({
               rep_number: completedRepData.rep_number,
               peak_flex_angle: completedRepData.peak_flex_angle,
               peak_extend_angle: completedRepData.peak_extend_angle,
-              was_safe: completedRepData.was_safe
+              was_safe: completedRepData.was_safe,
+              ...(repLowConf !== undefined ? { low_confidence: repLowConf } : {})
             });
             repRecords.push(completedRepData);
 
@@ -715,6 +810,7 @@ export function createRepTracker({
         formScore: reps > 0 ? Math.round((safeRepsCount / reps) * 100) : 0,
         breakdownScore: assessmentBreakdown.breakdown_score,
         assessmentBreakdown,
+        confidenceMetrics: confidenceTracker.getMetrics(),
         landmarkSummary: [...landmarkSummary],
         calibrationReps: [...repRecords],
         effectiveRange

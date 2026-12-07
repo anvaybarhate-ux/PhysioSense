@@ -6,7 +6,7 @@ const { authenticate, verifyPatientPlanOwnership, verifyExerciseInPlan } = requi
 
 router.post('/', authenticate, verifyPatientPlanOwnership, verifyExerciseInPlan, async (req, res) => {
   try {
-    let { plan_id, exercise_id, reps_completed, form_score, breakdown_score, pain_rating, threshold_mode, angle_space, assessment_breakdown, landmark_summary } = req.body;
+    let { plan_id, exercise_id, reps_completed, form_score, breakdown_score, pain_rating, threshold_mode, angle_space, confidence, stability, low_confidence, assessment_breakdown, landmark_summary } = req.body;
 
     // Validate required fields
     if (!exercise_id || typeof reps_completed !== 'number' || typeof form_score !== 'number' || typeof pain_rating !== 'number') {
@@ -36,6 +36,23 @@ router.post('/', authenticate, verifyPatientPlanOwnership, verifyExerciseInPlan,
       }
     }
 
+    if (confidence !== undefined && confidence !== null) {
+      if (typeof confidence !== 'number' || !Number.isFinite(confidence) || confidence < 0 || confidence > 1) {
+        return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'confidence must be between 0 and 1' } });
+      }
+    }
+    if (stability !== undefined && stability !== null) {
+      if (typeof stability !== 'number' || !Number.isFinite(stability) || stability < 0 || stability > 1) {
+        return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'stability must be between 0 and 1' } });
+      }
+    }
+
+    const isLowConf =
+      typeof low_confidence === 'boolean'
+        ? low_confidence
+        : (confidence !== undefined && confidence !== null ? confidence < 0.6 : false) ||
+          (Array.isArray(landmark_summary) && landmark_summary.some(r => r && r.low_confidence === true));
+
     const session = new Session({
       patient_id: req.user.id,
       plan_id: plan_id || null,
@@ -46,6 +63,9 @@ router.post('/', authenticate, verifyPatientPlanOwnership, verifyExerciseInPlan,
       pain_rating,
       threshold_mode: mode,
       angle_space: angleSpace,
+      confidence: confidence ?? null,
+      stability: stability ?? null,
+      low_confidence: isLowConf,
       assessment_breakdown: assessment_breakdown || null,
       landmark_summary: landmark_summary || []
     });
