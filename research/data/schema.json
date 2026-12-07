@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PhysioSense ResearchRecording",
+  "description": "Anonymized pose-landmark and rep-boundary dataset format. Never contains raw video, image, or audio.",
+  "type": "object",
+  "required": [
+    "subject_id",
+    "consent",
+    "exercise_id",
+    "intended_label",
+    "viewpoint",
+    "lighting",
+    "distance",
+    "background",
+    "occlusion",
+    "threshold_mode",
+    "frames",
+    "reps"
+  ],
+  "properties": {
+    "subject_id": { "type": "string", "description": "Anonymized subject identifier (e.g. S01)" },
+    "consent": { "type": "boolean", "const": true },
+    "exercise_id": { "type": "string" },
+    "exercise_name": { "type": "string" },
+    "intended_label": {
+      "type": "string",
+      "enum": ["correct", "insufficient_rom", "excessive_rom", "wrong_alignment", "too_fast", "incomplete_rep", "compensation"]
+    },
+    "viewpoint": { "type": "string", "enum": ["front", "side", "45deg"] },
+    "lighting": { "type": "string", "enum": ["bright", "normal", "low"] },
+    "distance": { "type": "string", "enum": ["near", "medium", "far"] },
+    "background": { "type": "string", "enum": ["plain", "cluttered"] },
+    "occlusion": { "type": "string", "enum": ["none", "partial"] },
+    "threshold_mode": { "type": "string", "enum": ["fixed", "adaptive"] },
+    "frames": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["frame_index", "timestamp_ms", "landmarks_2d", "world_landmarks_3d", "visibility", "tracked_angle"],
+        "properties": {
+          "frame_index": { "type": "integer", "minimum": 0 },
+          "timestamp_ms": { "type": "number" },
+          "landmarks_2d": { "type": "array", "items": { "type": "object" } },
+          "world_landmarks_3d": { "type": "array", "items": { "type": "object" } },
+          "visibility": { "type": "number", "minimum": 0, "maximum": 1 },
+          "tracked_angle": { "type": "number" }
+        }
+      }
+    },
+    "reps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["rep_number", "start_frame", "end_frame", "phase_boundaries"],
+        "properties": {
+          "rep_number": { "type": "integer", "minimum": 1 },
+          "start_frame": { "type": "integer", "minimum": 0 },
+          "end_frame": { "type": "integer", "minimum": 0 },
+          "phase_boundaries": {
+            "type": "object",
+            "required": ["start_ext_frame", "flex_enter_frame", "end_ext_frame"],
+            "properties": {
+              "start_ext_frame": { "type": "integer" },
+              "flex_enter_frame": { "type": "integer" },
+              "end_ext_frame": { "type": "integer" }
+            }
+          },
+          "temporal_features": {
+            "type": "object",
+            "properties": {
+              "rom": { "type": "number" },
+              "rep_duration_s": { "type": "number" },
+              "phase_durations": {
+                "type": "object",
+                "properties": {
+                  "flex_phase_s": { "type": "number" },
+                  "extend_phase_s": { "type": "number" }
+                }
+              },
+              "mean_velocity": { "type": "number" },
+              "peak_velocity": { "type": "number" },
+              "smoothness_normalized_jerk": { "type": "number" },
+              "trajectory_50": { "type": "array", "items": { "type": "number" }, "minItems": 50, "maxItems": 50 }
+            }
+          }
+        }
+      }
+    },
+    "instrumentation": {
+      "type": ["object", "null"],
+      "description": "Per-session performance instrumentation logged via performance.now()",
+      "properties": {
+        "median_processing_ms": { "type": "number" },
+        "p95_processing_ms": { "type": "number" },
+        "median_latency_ms": { "type": "number" },
+        "p95_latency_ms": { "type": "number" },
+        "average_fps": { "type": "number" },
+        "sample_count": { "type": "integer" }
+      }
+    },
+    "created_at": { "type": "string", "format": "date-time" }
+  }
+}

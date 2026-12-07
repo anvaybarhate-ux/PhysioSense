@@ -145,6 +145,18 @@ const verifyCaregiverLink = async (req, res, next) => {
   }
 };
 
+const requireResearcherOrAdmin = async (req, res, next) => {
+  try {
+    const user = await User.findById(req.user.id).select('role researcher').lean();
+    if (!user || (!user.researcher && user.role !== 'admin')) {
+      return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Researcher or admin access required' } });
+    }
+    next();
+  } catch (error) {
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: error.message } });
+  }
+};
+
 module.exports = {
   authenticate,
   requireRole,
@@ -153,5 +165,6 @@ module.exports = {
   verifyPatientPlanOwnership,
   verifyExerciseInPlan,
   verifyExerciseApproved,
-  verifyCaregiverLink
+  verifyCaregiverLink,
+  requireResearcherOrAdmin
 };

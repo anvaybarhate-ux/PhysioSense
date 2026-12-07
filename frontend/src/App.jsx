@@ -10,6 +10,8 @@ import AdminDashboard from './portals/admin/AdminDashboard.jsx';
 import CaregiverDashboard from './portals/caregiver/CaregiverDashboard.jsx';
 import NotificationBell from './components/NotificationBell.jsx';
 import VideoCallRoom from './portals/shared/VideoCallRoom.jsx';
+import ResearchRecording from './portals/research/ResearchRecording.jsx';
+import VideoEvalMode from './portals/research/VideoEvalMode.jsx';
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 import { API_BASE_URL } from './config/api.js';
 
@@ -18,6 +20,8 @@ function AppContent() {
   const [patientTab, setPatientTab] = useState('camera');
   const [activeCallRoom, setActiveCallRoom] = useState(null);
   const [joinedCallRoom, setJoinedCallRoom] = useState(null);
+  const [researchMode, setResearchMode] = useState(false);
+  const [researchTab, setResearchTab] = useState('recording');
 
   useEffect(() => {
     if (!token || user?.role !== 'patient' || joinedCallRoom) return;
@@ -58,17 +62,24 @@ function AppContent() {
         <h1>PhysioSense Portal ({user.role})</h1>
         <div>
           <NotificationBell />
+          {(user.researcher || user.role === 'admin') && (
+            <button type="button" onClick={() => setResearchMode(!researchMode)} style={{ marginRight: '15px' }}>
+              {researchMode ? 'Exit Research Mode' : 'Research Recording'}
+            </button>
+          )}
           <span style={{ marginRight: '15px' }}>Logged in as: {user.name}</span>
           <button onClick={logout}>Log Out</button>
         </div>
       </div>
-      
-      {/* 
-        Temporary routing logic until full react-router integration in later phases.
-        For Workstream B, if it's a patient we show CameraView.
-        Doctor/Admin views aren't built yet, so just show a placeholder.
-      */}
-      {user.role === 'patient' ? (
+      {researchMode && (user.researcher || user.role === 'admin') ? (
+        <div>
+          <div style={{ padding: '10px', borderBottom: '1px solid #ddd' }}>
+            <button type="button" onClick={() => setResearchTab('recording')}>Research Recording Mode</button>{' '}
+            <button type="button" onClick={() => setResearchTab('video_eval')}>Video File Evaluation Mode</button>
+          </div>
+          {researchTab === 'recording' ? <ResearchRecording /> : <VideoEvalMode />}
+        </div>
+      ) : user.role === 'patient' ? (
         joinedCallRoom ? (
           <VideoCallRoom
             room={joinedCallRoom}

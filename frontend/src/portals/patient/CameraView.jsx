@@ -586,7 +586,7 @@ export default function CameraView({ selfGuidedExercise = null } = {}) {
       low_confidence: summary.confidenceMetrics?.low_confidence ?? false,
       time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
       assessment_breakdown: summary.assessmentBreakdown,
-      landmark_summary: summary.landmarkSummary
+      landmark_summary: summary.sessionRepSummaries || summary.landmarkSummary
     };
 
     try {

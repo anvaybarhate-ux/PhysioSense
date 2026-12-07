@@ -1,3 +1,5 @@
+import { computeRepTemporalFeatures } from './temporalFeatures.js';
+
 export const HYS_BUFFER = 5;
 export const MIN_REP_DURATION_MS = 350;
 export const CALIBRATION_TARGET_REPS = 5;
@@ -667,10 +669,18 @@ export function createRepTracker({
   let currentRepSafe = true;
   let currentRepAngles = { min: 180, max: 0 };
   let secondaryAtTarget = null;
+  let frameCounter = -1;
+  let startExtFrame = null;
+  let flexEnterFrame = null;
+  let startExtMs = null;
+  let flexEnterMs = null;
+  let currentRepFrames = [];
   const landmarkSummary = [];
   const repRecords = [];
   const confidenceTracker = createConfidenceTracker();
   let usedConfidenceMeta = false;
+  const repPhaseRecords = [];
+  const sessionRepSummaries = [];
 
   function abortCurrentRep() {
     repState = 'START';
@@ -678,6 +688,11 @@ export function createRepTracker({
     currentRepAngles = { min: 180, max: 0 };
     secondaryAtTarget = null;
     confidenceTracker.resetRepFlag();
+    startExtFrame = null;
+    flexEnterFrame = null;
+    startExtMs = null;
+    flexEnterMs = null;
+    currentRepFrames = [];
   }
 
   function processFrame(jointAngle, nowMs, secondaryAngle = null, frameMeta = null) {
@@ -689,7 +704,8 @@ export function createRepTracker({
         smoothedAngle: jointAngle
       });
     }
-
+    frameCounter += 1;
+>>>>>>> research/metrics-harness
     if (jointAngle === null || jointAngle === undefined || !Number.isFinite(jointAngle)) {
       abortCurrentRep();
       return {
@@ -728,17 +744,28 @@ export function createRepTracker({
         }
       }
 
+      if (repState === 'EXTENDED' || repState === 'FLEXED') {
+        currentRepFrames.push({ timestamp_ms: nowMs, angle: jointAngle });
+      }
+
       if (repState === 'START') {
         if (jointAngle > phaseHigh) {
           repState = 'EXTENDED';
           currentRepSafe = true;
           currentRepAngles = { min: jointAngle, max: jointAngle };
           secondaryAtTarget = null;
+          startExtFrame = frameCounter;
+          startExtMs = nowMs;
+          flexEnterFrame = null;
+          flexEnterMs = null;
+          currentRepFrames = [{ timestamp_ms: nowMs, angle: jointAngle }];
         }
       } else if (repState === 'EXTENDED') {
         if (jointAngle < phaseLow) {
           repState = 'FLEXED';
           repStartTimeMs = nowMs;
+          flexEnterFrame = frameCounter;
+          flexEnterMs = nowMs;
         }
       } else if (repState === 'FLEXED') {
         if (jointAngle > phaseHigh) {
@@ -753,6 +780,28 @@ export function createRepTracker({
             }
 
             const repLowConf = usedConfidenceMeta ? confidenceTracker.consumeRepFlag() : undefined;
+            const temporal_features = computeRepTemporalFeatures(currentRepFrames, {
+              start_ms: startExtMs ?? repStartTimeMs,
+              flex_enter_ms: flexEnterMs ?? repStartTimeMs,
+              end_ms: nowMs
+            });
+
+            repPhaseRecords.push({
+              rep_number: reps,
+              start_frame: startExtFrame ?? 0,
+              end_frame: frameCounter,
+              phase_boundaries: {
+                start_ext_frame: startExtFrame ?? 0,
+                flex_enter_frame: flexEnterFrame ?? frameCounter,
+                end_ext_frame: frameCounter
+              },
+              temporal_features
+            });
+            startExtFrame = frameCounter;
+            startExtMs = nowMs;
+            flexEnterFrame = null;
+            flexEnterMs = null;
+            currentRepFrames = [{ timestamp_ms: nowMs, angle: jointAngle }];
 
             completedRepData = {
               rep_number: reps,
@@ -770,6 +819,13 @@ export function createRepTracker({
               peak_extend_angle: completedRepData.peak_extend_angle,
               was_safe: completedRepData.was_safe,
               ...(repLowConf !== undefined ? { low_confidence: repLowConf } : {})
+            });
+            sessionRepSummaries.push({
+              rep_number: completedRepData.rep_number,
+              peak_flex_angle: completedRepData.peak_flex_angle,
+              peak_extend_angle: completedRepData.peak_extend_angle,
+              was_safe: completedRepData.was_safe,
+              temporal_features
             });
             repRecords.push(completedRepData);
 
@@ -812,7 +868,9 @@ export function createRepTracker({
         assessmentBreakdown,
         confidenceMetrics: confidenceTracker.getMetrics(),
         landmarkSummary: [...landmarkSummary],
+        sessionRepSummaries: [...sessionRepSummaries],
         calibrationReps: [...repRecords],
+        repPhaseRecords: [...repPhaseRecords],
         effectiveRange
       };
     }

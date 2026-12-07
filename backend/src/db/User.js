@@ -7,6 +7,7 @@ const UserSchema = new mongoose.Schema({
   role: { type: String, enum: ['patient', 'doctor', 'admin', 'caregiver', 'public'], required: true },
   is_verified: { type: Boolean, default: false },
   synthetic: { type: Boolean, default: false },
+  researcher: { type: Boolean, default: false },
   createdAt: { type: Date, default: Date.now }
 });
 
