@@ -50,7 +50,8 @@ const ResearchRecordingSchema = new mongoose.Schema({
           start_ext_frame: Number,
           flex_enter_frame: Number,
           end_ext_frame: Number
-        }
+        },
+        temporal_features: mongoose.Schema.Types.Mixed
       }
     ],
     default: []

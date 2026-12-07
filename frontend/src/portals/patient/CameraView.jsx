@@ -531,7 +531,7 @@ export default function CameraView() {
       threshold_mode: summary.assessmentBreakdown.mode_used,
       angle_space: angleSpace,
       assessment_breakdown: summary.assessmentBreakdown,
-      landmark_summary: summary.landmarkSummary
+      landmark_summary: summary.sessionRepSummaries || summary.landmarkSummary
     };
 
     try {

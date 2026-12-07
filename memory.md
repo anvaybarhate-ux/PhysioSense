@@ -42,9 +42,9 @@
 
 ## 📍 Current Status (always keep this block up to date — overwrite this section only)
 
-- **Current Phase:** Phase 5 / Feature Branch `research/recording-mode` (Research Recording Mode & Dataset Export)
-- **Last worked on:** Added `researcher: Boolean` on `User` (seeded `true` on admin and `anvaybarhate@gmail.com` in `seed.js`), `requireResearcherOrAdmin` middleware, `ResearchRecording` collection & `/api/research/recordings` routes (no public route, no video/image/audio allowed), `repPhaseRecords` in `repEngine.js`, unstyled `ResearchRecording.jsx` UI with JSON download, `research/data/schema.json`, `backend/export-research.js` (JSON + flat CSV export to `research/data/raw/`), `.gitignore` exclusions for `research/videos_local/` and media files, and `backend/tests/researchRecording.test.js` (29/29 tests passing).
-- **Next up:** Review `research/recording-mode` and merge into `main`, or proceed to Phase 7 visual polish.
+- **Current Phase:** Phase 5 / Feature Branch `research/temporal-features` (Per-Rep Temporal & Kinematic Feature Extraction)
+- **Last worked on:** Added pure `frontend/src/cv-engine/temporalFeatures.js` (`computeRepTemporalFeatures`, `resampleTrajectory` to 50 points, missing/null frame handling), integrated `temporal_features` into `repEngine.js` (`repPhaseRecords` for research recordings and `sessionRepSummaries` for `CameraView.jsx` `landmark_summary`), updated `ResearchRecording.js` and `research/data/schema.json`, and added `backend/tests/temporalFeatures.test.js` (33/33 backend tests passing, frontend `vite build` clean).
+- **Next up:** Review `research/temporal-features` and merge into `main`, or proceed to Phase 7 visual polish.
 - **Blocking issues:** None currently
 - **Tracked Follow-up:** Resolved: Doctor-facing "Pending Personal Exercises" approval view is now implemented in `DoctorDashboard.jsx` / `PendingPersonalExercises.jsx`.
 - **Note:** A styled hero component (`PhysioSenseHero.jsx`) and a cream/sage Bolt hero prototype already exist but are intentionally NOT wired into the app yet — they're parked for Phase 7
@@ -52,6 +52,13 @@
 ---
 
 ## Log (newest entries at the top)
+
+### 2026-12-07 — `research/temporal-features`: Per-Rep Temporal & Kinematic Features
+- **Added `frontend/src/cv-engine/temporalFeatures.js`:** Pure JS module (no React/DOM) exporting `TRAJECTORY_POINTS = 50`, `resampleTrajectory(validFrames, nPoints = 50)` (linear interpolation over normalized time `[0, 1]`), and `computeRepTemporalFeatures(frames, phaseTimestamps)` computing `rom`, `rep_duration_s`, `phase_durations` (`flex_phase_s`, `extend_phase_s`), `mean_velocity`, `peak_velocity`, `smoothness_normalized_jerk`, `trajectory_50`, and `valid_frame_count` while gracefully filtering `null`/`undefined`/`NaN` frames and `< 2` valid-frame edge cases.
+- **Integrated into `repEngine.js`, `CameraView.jsx`, `ResearchRecording.js`, and `research/data/schema.json`:**
+  - `repEngine.js` accumulates per-rep `{ timestamp_ms, angle }` samples and phase timestamps (`startExtMs`, `flexEnterMs`), attaching `temporal_features` to `repPhaseRecords` (saved in research recording JSONs) and exposing `sessionRepSummaries` (submitted by `CameraView.jsx` as `landmark_summary`, derived numbers only) while preserving the original 4-key `landmarkSummary` shape for regression compatibility.
+  - `ResearchRecording.js` and `research/data/schema.json` updated to store and document `reps[].temporal_features`.
+- **Tests:** Added `backend/tests/temporalFeatures.test.js` covering constant-velocity timing, smooth sinusoidal vs. jerky normalized jerk, missing/null frame handling, and `createRepTracker` integration. All 33/33 backend tests pass and `frontend` `vite build` succeeds.
 
 ### [2026-12-07] — Research Recording Mode (`research/recording-mode`)
 **Phase:** Phase 5 (ML Dataset Recording Mode)

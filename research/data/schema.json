@@ -64,6 +64,24 @@
               "flex_enter_frame": { "type": "integer" },
               "end_ext_frame": { "type": "integer" }
             }
+          },
+          "temporal_features": {
+            "type": "object",
+            "properties": {
+              "rom": { "type": "number" },
+              "rep_duration_s": { "type": "number" },
+              "phase_durations": {
+                "type": "object",
+                "properties": {
+                  "flex_phase_s": { "type": "number" },
+                  "extend_phase_s": { "type": "number" }
+                }
+              },
+              "mean_velocity": { "type": "number" },
+              "peak_velocity": { "type": "number" },
+              "smoothness_normalized_jerk": { "type": "number" },
+              "trajectory_50": { "type": "array", "items": { "type": "number" }, "minItems": 50, "maxItems": 50 }
+            }
           }
         }
       }
