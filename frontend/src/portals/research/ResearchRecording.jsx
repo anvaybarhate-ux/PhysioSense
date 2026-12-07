@@ -10,6 +10,7 @@ import {
   buildReducedProtocolConditions,
   evaluateProtocolCompleteness
 } from './robustnessProtocol';
+import { computePercentile } from './videoEvalUtils';
 
 const BODY_JOINTS = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
 
@@ -21,6 +22,7 @@ export default function ResearchRecording() {
   const trackerRef = useRef(null);
   const recordingRef = useRef(false);
   const framesRef = useRef([]);
+  const instrRef = useRef({ processingMs: [], latencyMs: [], startMs: 0, totalFrames: 0 });
 
   const [exercises, setExercises] = useState([]);
   const [recordings, setRecordings] = useState([]);
@@ -116,6 +118,7 @@ export default function ResearchRecording() {
                 lastVideoTime = video.currentTime;
                 const nowMs = performance.now();
                 const results = landmarkerRef.current.detectForVideo(video, nowMs);
+                const tDetectEnd = performance.now();
                 if (recordingRef.current && results.landmarks?.length > 0) {
                   const smoothed = smootherRef.current.smooth(results.landmarks[0], nowMs);
                   const rawWorld = results.worldLandmarks?.[0] || [];
@@ -149,6 +152,10 @@ export default function ResearchRecording() {
                       tracked_angle: Number(angle.toFixed(2))
                     });
                     const resFrame = trackerRef.current.processFrame(angle, nowMs);
+                    const tFeedbackEnd = performance.now();
+                    instrRef.current.processingMs.push(tFeedbackEnd - tDetectEnd);
+                    instrRef.current.latencyMs.push(tFeedbackEnd - nowMs);
+                    instrRef.current.totalFrames += 1;
                     setFrameCount(framesRef.current.length);
                     if (resFrame.justCompletedRep) setRepCount(resFrame.reps);
                   }
@@ -188,6 +195,7 @@ export default function ResearchRecording() {
       targetReps: 100
     });
     framesRef.current = [];
+    instrRef.current = { processingMs: [], latencyMs: [], startMs: performance.now(), totalFrames: 0 };
     setFrameCount(0);
     setRepCount(0);
     setSavedRecording(null);
@@ -202,10 +210,20 @@ export default function ResearchRecording() {
     setError('');
 
     const summary = trackerRef.current?.getSummary();
+    const elapsedS = Math.max(0.001, (performance.now() - instrRef.current.startMs) / 1000);
+    const instrumentation = {
+      median_processing_ms: computePercentile(instrRef.current.processingMs, 50),
+      p95_processing_ms: computePercentile(instrRef.current.processingMs, 95),
+      median_latency_ms: computePercentile(instrRef.current.latencyMs, 50),
+      p95_latency_ms: computePercentile(instrRef.current.latencyMs, 95),
+      average_fps: Number((instrRef.current.totalFrames / elapsedS).toFixed(2)),
+      sample_count: instrRef.current.totalFrames
+    };
     const payload = {
       ...form,
       frames: framesRef.current,
-      reps: summary?.repPhaseRecords || []
+      reps: summary?.repPhaseRecords || [],
+      instrumentation
     };
 
     try {

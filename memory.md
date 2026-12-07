@@ -42,9 +42,9 @@
 
 ## 📍 Current Status (always keep this block up to date — overwrite this section only)
 
-- **Current Phase:** Phase 5 / Feature Branch `research/video-eval` (Research Video File Evaluation Mode)
-- **Last worked on:** Added researcher-only `VideoEvalMode.jsx` + `videoEvalUtils.js` (runs local video files through MediaPipe + One-Euro smoothing + `createRepTracker` with skeleton overlay and live rep count, never uploading video), `VideoEvalRun` schema & `/api/research/video-evals` routes + `backend/export-video-eval.js` (exporting non-synthetic runs to `research/results/video_eval.csv`), `research/data/sources.csv` provenance log, `research/tests/synthetic_reps.js` synthetic landmark generator, and `backend/tests/videoEval.test.js` (40/40 backend tests passing, frontend `vite build` clean).
-- **Next up:** Review `research/video-eval` and merge into `main`, or proceed to Phase 7 visual polish.
+- **Current Phase:** Phase 5 / Feature Branch `research/metrics-harness` (Instrumentation, Metrics & Experiments A/D/V)
+- **Last worked on:** Added in-app `performance.now()` instrumentation in `ResearchRecording.jsx` (per-frame processing time & capture-to-feedback latency, saving `median`, `p95`, and `average_fps` into `ResearchRecording` JSON), built `research/eval/` (`metrics.js`, `svgCharts.js`, `run_experiment_A.js`, `run_experiment_D.js`, `run_experiment_V.js`, `make_tables.js`), documented `research/GROUND_TRUTH_PROTOCOL.md`, and added `backend/tests/metricsHarness.test.js` (43/43 backend tests passing, frontend `vite build` clean).
+- **Next up:** Review `research/metrics-harness` and merge into `main`, or proceed to Phase 7 visual polish.
 - **Blocking issues:** None currently
 - **Tracked Follow-up:** Resolved: Doctor-facing "Pending Personal Exercises" approval view is now implemented in `DoctorDashboard.jsx` / `PendingPersonalExercises.jsx`.
 - **Note:** A styled hero component (`PhysioSenseHero.jsx`) and a cream/sage Bolt hero prototype already exist but are intentionally NOT wired into the app yet — they're parked for Phase 7
@@ -52,6 +52,13 @@
 ---
 
 ## Log (newest entries at the top)
+
+### 2026-12-07 — `research/metrics-harness`: Instrumentation, Metrics & Experiments A / D / V
+- **In-app Instrumentation:** Updated `ResearchRecording.jsx`, `ResearchRecording.js`, `research.js`, and `research/data/schema.json` to log per-frame processing time and capture-to-feedback latency via `performance.now()` and persist `median_processing_ms`, `p95_processing_ms`, `median_latency_ms`, `p95_latency_ms`, `average_fps`, and `sample_count` in each recording JSON.
+- **Evaluation Harness (`research/eval/`):**
+  - `metrics.js` & `svgCharts.js`: computes classification `accuracy`, `precision`, `recall`, `F1`, `rep_count_accuracy`, `MAE`, `robustness_drop`, peak-angle spread, and writes timestamped `research/results/<experiment>/<timestamp>/` outputs with `metadata.json` (`config`, `seed`, `commit_hash`), CSVs, and SVG figures.
+  - `run_experiment_A.js` (fixed vs adaptive replay), `run_experiment_D.js` (baseline vs lighting/viewpoint/distance/background/occlusion), `run_experiment_V.js` (2D vs 3D world-landmark peak-angle spread across `front`/`side`/`45deg`, explicitly noting monocular 3D landmarks are model estimates), and `make_tables.js` (auto-generates `tables.md` and `tables.tex`).
+- **Protocol & Tests:** Documented `research/GROUND_TRUTH_PROTOCOL.md` (manual rep counts, single-subject limitation, never copy numbers by hand) and added `backend/tests/metricsHarness.test.js` (3/3 passing; 43/43 total backend tests passing, `frontend` `vite build` clean).
 
 ### 2026-12-07 — `research/video-eval`: Video File Evaluation Mode & Synthetic Rep Generator
 - **Added `frontend/src/portals/research/VideoEvalMode.jsx` & `videoEvalUtils.js` (gated by `user.researcher || user.role === 'admin'`, no public route):** Loads a local video file via `URL.createObjectURL` (never uploaded) and runs the same MediaPipe `PoseLandmarker` + `createLandmarkSmoother` + `createRepTracker` pipeline frame-by-frame with skeleton overlay, live angle, and rep counter. Computes `rep_count_accuracy_pct`, `median_latency_ms`, `p95_latency_ms`, `average_fps`, and `valid_landmark_pct`.

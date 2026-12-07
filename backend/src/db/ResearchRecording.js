@@ -56,6 +56,18 @@ const ResearchRecordingSchema = new mongoose.Schema({
     ],
     default: []
   },
+  instrumentation: {
+    type: {
+      _id: false,
+      median_processing_ms: Number,
+      p95_processing_ms: Number,
+      median_latency_ms: Number,
+      p95_latency_ms: Number,
+      average_fps: Number,
+      sample_count: Number
+    },
+    default: null
+  },
   created_at: { type: Date, default: Date.now }
 });
 

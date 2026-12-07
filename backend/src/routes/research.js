@@ -49,7 +49,8 @@ router.post('/recordings', async (req, res) => {
       occlusion: body.occlusion,
       threshold_mode: body.threshold_mode || 'fixed',
       frames: Array.isArray(body.frames) ? body.frames : [],
-      reps: Array.isArray(body.reps) ? body.reps : []
+      reps: Array.isArray(body.reps) ? body.reps : [],
+      instrumentation: body.instrumentation && typeof body.instrumentation === 'object' ? body.instrumentation : null
     });
 
     await recording.save();
@@ -67,7 +68,7 @@ router.post('/recordings', async (req, res) => {
 router.get('/recordings', async (req, res) => {
   try {
     const recordings = await ResearchRecording.find()
-      .select('subject_id exercise_id exercise_name intended_label viewpoint lighting distance background occlusion threshold_mode reps created_at')
+      .select('subject_id exercise_id exercise_name intended_label viewpoint lighting distance background occlusion threshold_mode reps instrumentation created_at')
       .sort({ created_at: -1 })
       .lean();
     res.json(recordings);
