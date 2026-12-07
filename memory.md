@@ -42,9 +42,9 @@
 
 ## 📍 Current Status (always keep this block up to date — overwrite this section only)
 
-- **Current Phase:** Phase 5 / Feature Branch `feat/tracking-robustness` (CV Tracking Robustness & Safety Gates)
-- **Last worked on:** Implemented One-Euro filter (`smoothing_mode = ema | one_euro`, default `ema`), configurable `min_rep_duration_ms` with `injuryProfile` max override, webcam `frameRate` (`ideal: 30, min: 24`) + FPS / `'Slow device'` notice, framing gate (`visibility >= 0.65`, `x/y in [0.05, 0.95]`) with mid-rep abort, 1s readiness check (`visibility >= 0.7`, 3s low-light warning), `pose_model = lite | full` + 100-frame benchmark with `< 20 fps` auto-fallback, and optional `angle_space = 2d | 3d` (`worldLandmarks`) with mixed-space doctor warning.
-- **Next up:** Review `feat/tracking-robustness` and run the in-browser 100-frame `lite` vs `full` benchmark in Chrome.
+- **Current Phase:** Phase 5 / Feature Branch `feat/video-calls` (Agora 1-on-1 Doctor-Patient Video Calls)
+- **Last worked on:** Added `CallRoom` model, `/api/calls` routes (`POST /start`, `GET /active`, `POST /:id/end`, `POST /token` with `agora-token`, linked doctor-patient ownership check, and `START_VIDEO_CALL` / `END_VIDEO_CALL` audit logs), minimal `VideoCallRoom.jsx` with `agora-rtc-sdk-ng` (local/remote video, mute, hang-up, track release on leave, no recording), `Start Video Call` button in doctor `PatientList.jsx` / `DoctorDashboard.jsx`, patient active-room polling + `Join Video Call` banner in `App.jsx`, `backend/.env.example` with `AGORA_*`, and `backend/tests/calls.test.js` (29/29 backend tests passing, frontend `vite build` clean).
+- **Next up:** Review `feat/video-calls` and merge into `main`, or proceed to Phase 7 visual polish.
 - **Blocking issues:** None currently
 - **Tracked Follow-up:** Resolved: Doctor-facing "Pending Personal Exercises" approval view is now implemented in `DoctorDashboard.jsx` / `PendingPersonalExercises.jsx`.
 - **Note:** A styled hero component (`PhysioSenseHero.jsx`) and a cream/sage Bolt hero prototype already exist but are intentionally NOT wired into the app yet — they're parked for Phase 7
@@ -52,6 +52,11 @@
 ---
 
 ## Log (newest entries at the top)
+
+### [2026-12-07] — Agora Video Calls (`feat/video-calls`)
+- **Backend:** Added `backend/src/db/CallRoom.js` (`doctor_id`, `patient_id`, `channel_name`, `status: active|ended`, `started_at`, `ended_at`), `backend/src/routes/calls.js` (`POST /api/calls/start`, `GET /api/calls/active`, `POST /api/calls/:id/end`, `POST /api/calls/token` using `agora-token` with `AGORA_APP_ID` / `AGORA_APP_CERTIFICATE` and linked doctor-patient `Plan` ownership check, plus `AuditLog` on start/end), mounted at `/api/calls` in `backend/src/server.js`, and added `backend/.env.example`.
+- **Frontend:** Added `frontend/src/portals/shared/VideoCallRoom.jsx` using `agora-rtc-sdk-ng` (local & remote video, mute toggle, hang-up, full camera/mic track release on leave/unmount, no recording). Wired `Start Video Call` into `PatientList.jsx` / `DoctorDashboard.jsx` and active-call polling + `Join Video Call` into `App.jsx`.
+- **Tests:** Added `backend/tests/calls.test.js` (mocked Agora `RtcTokenBuilder`, testing ownership checks, `CallRoom` lifecycle, and audit logs; 29/29 backend tests passing, `frontend` `vite build` clean).
 
 ### [2026-12-07] — Tracking Robustness, Framing/Readiness Gates & Optional 3D Angle (`feat/tracking-robustness`)
 **Phase:** Phase 5 (CV Robustness)

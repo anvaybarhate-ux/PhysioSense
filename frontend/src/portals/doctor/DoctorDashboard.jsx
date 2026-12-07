@@ -4,10 +4,35 @@ import PatientTrends from './PatientTrends';
 import PlanAssignmentForm from './PlanAssignmentForm';
 import PendingPersonalExercises from './PendingPersonalExercises';
 import PendingBaselines from './PendingBaselines';
+import VideoCallRoom from '../shared/VideoCallRoom';
+import { useAuth } from '../../context/AuthContext';
+import { API_BASE_URL } from '../../config/api';
 
 export default function DoctorDashboard() {
+  const { token } = useAuth();
   const [activeTab, setActiveTab] = useState('patients'); // 'patients', 'trends', 'assign', 'pending_exercises'
   const [selectedPatientId, setSelectedPatientId] = useState(null);
+  const [activeCallRoom, setActiveCallRoom] = useState(null);
+  const [callError, setCallError] = useState('');
+
+  const handleStartCall = async (patientId) => {
+    setCallError('');
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/calls/start`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ patient_id: patientId })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error?.message || 'Failed to start call');
+      setActiveCallRoom(data);
+    } catch (err) {
+      setCallError(err.message);
+    }
+  };
 
   const handleSelectPatientForTrends = (patientId) => {
     setSelectedPatientId(patientId);
@@ -52,23 +77,28 @@ export default function DoctorDashboard() {
         )}
       </div>
 
-      <div style={{ border: '1px solid #ccc', padding: '20px' }}>
-        {activeTab === 'patients' && (
-          <PatientList onSelectPatient={handleSelectPatientForTrends} />
-        )}
-        {activeTab === 'assign' && (
-          <PlanAssignmentForm onSuccess={() => setActiveTab('patients')} />
-        )}
-        {activeTab === 'pending_exercises' && (
-          <PendingPersonalExercises />
-        )}
-        {activeTab === 'pending_baselines' && (
-          <PendingBaselines />
-        )}
-        {activeTab === 'trends' && selectedPatientId && (
-          <PatientTrends patientId={selectedPatientId} />
-        )}
-      </div>
+      {callError && <p style={{ color: 'red' }}>Call Error: {callError}</p>}
+      {activeCallRoom ? (
+        <VideoCallRoom room={activeCallRoom} onLeave={() => setActiveCallRoom(null)} />
+      ) : (
+        <div style={{ border: '1px solid #ccc', padding: '20px' }}>
+          {activeTab === 'patients' && (
+            <PatientList onSelectPatient={handleSelectPatientForTrends} onStartCall={handleStartCall} />
+          )}
+          {activeTab === 'assign' && (
+            <PlanAssignmentForm onSuccess={() => setActiveTab('patients')} />
+          )}
+          {activeTab === 'pending_exercises' && (
+            <PendingPersonalExercises />
+          )}
+          {activeTab === 'pending_baselines' && (
+            <PendingBaselines />
+          )}
+          {activeTab === 'trends' && selectedPatientId && (
+            <PatientTrends patientId={selectedPatientId} />
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { API_BASE_URL } from '../../config/api';
 
-export default function PatientList({ onSelectPatient }) {
+export default function PatientList({ onSelectPatient, onStartCall }) {
   const { token } = useAuth();
   const [patients, setPatients] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -45,6 +45,15 @@ export default function PatientList({ onSelectPatient }) {
               >
                 View Trends
               </button>
+              {onStartCall && (
+                <button
+                  type="button"
+                  onClick={() => onStartCall(p._id)}
+                  style={{ marginLeft: '10px' }}
+                >
+                  Start Video Call
+                </button>
+              )}
             </li>
           ))}
         </ul>
