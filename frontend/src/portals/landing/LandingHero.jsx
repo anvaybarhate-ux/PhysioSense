@@ -19,6 +19,8 @@ import peepBust from '../../reference/peeps/people.svg';
 import peepSitWoman from '../../reference/peeps/sitting-woman.svg';
 import peepSitCulture from '../../reference/peeps/woman-sitting-in-japanese-culture.svg';
 import physioLogo from '../../assets/physiosense-logo.svg';
+import { Activity, Compass, LogIn, Play, ShieldCheck, Stethoscope } from 'lucide-react';
+import { Dock, DockIcon, DockItem, DockLabel } from '../../components/ui/dock';
 
 const PEEP_BUSTS = [peepBust, peepBeardLong];
 const PEEP_FULL = [peepGirlShort, peepManLeg];
@@ -245,9 +247,13 @@ const CSS = `
 .phy-hero .tg.route{color:#1b5a3a;background:#d9eee1}
 .phy-hero .tg.plain{color:#2f3f36;background:#e8ece9}
 .phy-hero .sample-caption{
-  position:absolute;z-index:9;left:50%;bottom:8px;transform:translateX(-50%);
+  position:absolute;z-index:9;left:50%;bottom:84px;transform:translateX(-50%);
   font-size:11.5px;color:var(--muted);background:rgba(246,244,238,.92);
   padding:3px 10px;border-radius:999px;white-space:nowrap;border:1px solid rgba(24,48,36,.08);
+}
+.phy-hero .dock-wrap{
+  position:fixed;z-index:40;bottom:14px;left:50%;transform:translateX(-50%);
+  max-width:calc(100% - 24px);
 }
 .phy-hero .mobile-pair{
   display:none;margin:18px auto 0;max-width:340px;flex-direction:column;gap:8px;align-items:center;
@@ -1024,7 +1030,7 @@ export default function LandingHero({
         </div>
       </div>
 
-      <section className="sections" aria-label="Platform overview">
+      <section className="sections" aria-label="Platform overview" style={{ paddingBottom: '110px' }}>
         <article className="sec-card" id="how-it-works">
           <h2>How it works</h2>
           <p>On-device pose landmarks track joint angles, count repetitions, and give real-time voice and visual cues.</p>
@@ -1042,6 +1048,35 @@ export default function LandingHero({
           <p>Webcam frames are processed locally in your browser. Only derived joint angles, rep counts, and scores are saved.</p>
         </article>
       </section>
+
+      <nav className="dock-wrap" aria-label="Quick dock navigation">
+        <Dock>
+          <DockItem href="#how-it-works" ariaLabel="How it works">
+            <DockLabel>How it works</DockLabel>
+            <DockIcon><Compass size="100%" /></DockIcon>
+          </DockItem>
+          <DockItem href="#for-patients" ariaLabel="For patients">
+            <DockLabel>For patients</DockLabel>
+            <DockIcon><Activity size="100%" /></DockIcon>
+          </DockItem>
+          <DockItem href="#for-doctors" ariaLabel="For doctors">
+            <DockLabel>For doctors</DockLabel>
+            <DockIcon><Stethoscope size="100%" /></DockIcon>
+          </DockItem>
+          <DockItem href="#privacy" ariaLabel="Privacy">
+            <DockLabel>Privacy</DockLabel>
+            <DockIcon><ShieldCheck size="100%" /></DockIcon>
+          </DockItem>
+          <DockItem onClick={onLogin} ariaLabel="Log in">
+            <DockLabel>Log in</DockLabel>
+            <DockIcon><LogIn size="100%" /></DockIcon>
+          </DockItem>
+          <DockItem onClick={onStartSession} className="primary" ariaLabel="Get started">
+            <DockLabel>Get started</DockLabel>
+            <DockIcon><Play size="100%" /></DockIcon>
+          </DockItem>
+        </Dock>
+      </nav>
     </div>
   );
 }
