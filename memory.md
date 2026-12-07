@@ -42,9 +42,9 @@
 
 ## 📍 Current Status (always keep this block up to date — overwrite this section only)
 
-- **Current Phase:** Phase 5 / Feature Branch `feat/injury-limits` (Injury-Profile Safety Limits)
-- **Last worked on:** Added `backend/src/config/injuryProfiles.js` (`none`, `post_op_knee`, `shoulder_impingement`, `low_back_pain`, `elbow_tendinopathy` — marked as DRAFT placeholders requiring physiotherapy review), added `injury_profile` and `limit_overrides` to `Plan` items and `PlanAssignmentForm.jsx`, enforced tightening-only effective limits in `GET /api/patient/plan` and `CameraView.jsx`, recorded `injury_profile` on `Session`, and added `backend/tests/injuryLimits.test.js` (32/32 tests passing).
-- **Next up:** Review `feat/injury-limits` and merge or proceed to next Phase 5 feature.
+- **Current Phase:** `main` (All Phase 5 & Research Feature Branches Merged)
+- **Last worked on:** Merged `feat/injury-limits`, `feat/form-confidence`, `feat/gamification`, `feat/caregiver-portal`, `feat/self-guided`, `feat/longitudinal`, `feat/reminders`, `feat/pdf-report`, `feat/video-calls`, and `research/recording-mode` + `research/temporal-features` + `research/robustness-runner` + `research/video-eval` + `research/metrics-harness` into `main` (66/66 backend tests passing across 35 suites; frontend `vite build` clean).
+- **Next up:** Test all features end-to-end on `main` or proceed to Phase 7 visual polish.
 - **Blocking issues:** None currently
 - **Tracked Follow-up:** Resolved: Doctor-facing "Pending Personal Exercises" approval view is now implemented in `DoctorDashboard.jsx` / `PendingPersonalExercises.jsx`.
 - **Note:** A styled hero component (`PhysioSenseHero.jsx`) and a cream/sage Bolt hero prototype already exist but are intentionally NOT wired into the app yet — they're parked for Phase 7
@@ -52,6 +52,10 @@
 ---
 
 ## Log (newest entries at the top)
+
+### [2026-12-07] — Merged All Feature & Research Branches into `main`
+- **Merged into `main`:** `feat/injury-limits`, `feat/form-confidence`, `feat/gamification`, `feat/caregiver-portal`, `feat/self-guided`, `feat/longitudinal`, `feat/reminders`, `feat/pdf-report`, `feat/video-calls`, `research/recording-mode`, `research/temporal-features`, `research/robustness-runner`, `research/video-eval`, and `research/metrics-harness`.
+- **Verification:** `cd backend && npm test` passed **66/66** tests across **35** suites; `cd frontend && npm run build` succeeded cleanly.
 
 ### [2026-12-07] — Injury-Profile Safety Limits (`feat/injury-limits`)
 **Phase:** Phase 5 (Differentiator — Safety Limits per Injury Type)

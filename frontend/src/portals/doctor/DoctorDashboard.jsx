@@ -7,8 +7,6 @@ import PlanAssignmentForm from './PlanAssignmentForm';
 import PendingPersonalExercises from './PendingPersonalExercises';
 import PendingBaselines from './PendingBaselines';
 import VideoCallRoom from '../shared/VideoCallRoom';
-import { useAuth } from '../../context/AuthContext';
-import { API_BASE_URL } from '../../config/api';
 
 export default function DoctorDashboard() {
   const { token } = useAuth();

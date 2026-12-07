@@ -705,7 +705,6 @@ export function createRepTracker({
       });
     }
     frameCounter += 1;
->>>>>>> research/metrics-harness
     if (jointAngle === null || jointAngle === undefined || !Number.isFinite(jointAngle)) {
       abortCurrentRep();
       return {
