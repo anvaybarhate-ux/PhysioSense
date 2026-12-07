@@ -7,6 +7,7 @@ export default function PatientTrends({ patientId }) {
   
   const [activePlan, setActivePlan] = useState(null);
   const [sessions, setSessions] = useState([]);
+  const [approvedBaselines, setApprovedBaselines] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -22,6 +23,7 @@ export default function PatientTrends({ patientId }) {
         
         setActivePlan(data.activePlan);
         setSessions(data.sessions);
+        setApprovedBaselines(data.approvedBaselines || []);
       } catch (err) {
         setError(err.message);
       } finally {
@@ -67,9 +69,21 @@ export default function PatientTrends({ patientId }) {
   const latestSession = sessions[0] || null;
   const latestBreakdown = latestSession?.assessment_breakdown || null;
 
+  const angleSpacesUsed = new Set([
+    ...sessions.map(s => s.angle_space || '2d'),
+    ...approvedBaselines.map(b => b.angle_space || '2d')
+  ]);
+  const hasMixedAngleSpaces = angleSpacesUsed.size > 1;
+
   return (
     <div>
       <h3>Patient Trends</h3>
+
+      {hasMixedAngleSpaces && (
+        <div style={{ color: 'orange', border: '1px solid orange', padding: '10px', marginBottom: '12px' }}>
+          Warning: Patient&apos;s baseline and sessions mix 2D and 3D angle spaces — thresholds may not be directly comparable.
+        </div>
+      )}
       
       <div style={{ padding: '15px', background: '#eef', border: '1px solid #ccd', marginBottom: '20px' }}>
         <h4 style={{ margin: '0 0 10px 0' }}>Adherence Overview (Past 7 Days)</h4>

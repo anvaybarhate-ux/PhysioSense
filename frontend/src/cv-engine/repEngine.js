@@ -5,12 +5,106 @@ export const CALIBRATION_MIN_EXCURSION_DEG = 15;
 export const DEFAULT_SPEED_MIN_S = 0.8;
 export const DEFAULT_SPEED_MAX_S = 5.0;
 export const DEFAULT_CONSISTENCY_MAX_SD = 15;
+export const FRAMING_VISIBILITY_MIN = 0.65;
+export const FRAMING_BOUNDS_MIN = 0.05;
+export const FRAMING_BOUNDS_MAX = 0.95;
+export const READINESS_VISIBILITY_MIN = 0.7;
+export const READINESS_HOLD_MS = 1000;
+export const LOW_LIGHT_WARN_MS = 3000;
+
+export const LANDMARK_NAMES = {
+  0: 'nose',
+  11: 'left shoulder',
+  12: 'right shoulder',
+  13: 'left elbow',
+  14: 'right elbow',
+  15: 'left wrist',
+  16: 'right wrist',
+  23: 'left hip',
+  24: 'right hip',
+  25: 'left knee',
+  26: 'right knee',
+  27: 'left ankle',
+  28: 'right ankle'
+};
+
+export function resolveMinRepDurationMs(trackingConfig, injuryProfile = null) {
+  const exMin = Number.isFinite(Number(trackingConfig?.min_rep_duration_ms))
+    ? Number(trackingConfig.min_rep_duration_ms)
+    : MIN_REP_DURATION_MS;
+  const injMin = Number.isFinite(Number(injuryProfile?.min_rep_duration_ms))
+    ? Number(injuryProfile.min_rep_duration_ms)
+    : 0;
+  return Math.max(exMin, injMin);
+}
+
+export function isLandmarkUsable(lm, minVisibility = FRAMING_VISIBILITY_MIN) {
+  if (!lm) return false;
+  if (!Number.isFinite(lm.visibility) || lm.visibility < minVisibility) return false;
+  if (!Number.isFinite(lm.x) || !Number.isFinite(lm.y)) return false;
+  return (
+    lm.x >= FRAMING_BOUNDS_MIN &&
+    lm.x <= FRAMING_BOUNDS_MAX &&
+    lm.y >= FRAMING_BOUNDS_MIN &&
+    lm.y <= FRAMING_BOUNDS_MAX
+  );
+}
+
+export function checkFrameUsability(landmarks, trackingConfig, minVisibility = FRAMING_VISIBILITY_MIN) {
+  if (!Array.isArray(landmarks) || !trackingConfig?.landmark_triplet) {
+    return { usable: false, missingJoints: ['tracked joints'], avgVisibility: 0 };
+  }
+
+  const indices = new Set(trackingConfig.landmark_triplet.map(Number));
+  if (Array.isArray(trackingConfig.secondary_check?.landmark_triplet)) {
+    for (const idx of trackingConfig.secondary_check.landmark_triplet) {
+      indices.add(Number(idx));
+    }
+  }
+
+  const missingJoints = [];
+  let visSum = 0;
+  let count = 0;
+
+  for (const idx of indices) {
+    const lm = landmarks[idx];
+    const vis = Number.isFinite(lm?.visibility) ? lm.visibility : 0;
+    visSum += vis;
+    count += 1;
+    if (!isLandmarkUsable(lm, minVisibility)) {
+      missingJoints.push(LANDMARK_NAMES[idx] || `joint ${idx}`);
+    }
+  }
+
+  return {
+    usable: missingJoints.length === 0,
+    missingJoints,
+    avgVisibility: count > 0 ? visSum / count : 0
+  };
+}
 
 export function calculateAngle(a, b, c) {
   const radians = Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(a.y - b.y, a.x - b.x);
   let angle = Math.abs((radians * 180.0) / Math.PI);
   if (angle > 180.0) angle = 360.0 - angle;
   return angle;
+}
+
+// World landmarks from a single RGB camera are model estimates, and thresholds tuned for 2d may not transfer.
+export function calculateAngle3D(a, b, c) {
+  const bax = a.x - b.x;
+  const bay = a.y - b.y;
+  const baz = (a.z ?? 0) - (b.z ?? 0);
+  const bcx = c.x - b.x;
+  const bcy = c.y - b.y;
+  const bcz = (c.z ?? 0) - (b.z ?? 0);
+
+  const magBA = Math.hypot(bax, bay, baz);
+  const magBC = Math.hypot(bcx, bcy, bcz);
+  if (magBA === 0 || magBC === 0) return 0;
+
+  const cosTheta = Math.max(-1, Math.min(1, (bax * bcx + bay * bcy + baz * bcz) / (magBA * magBC)));
+  return (Math.acos(cosTheta) * 180.0) / Math.PI;
 }
 
 export function getSafeState(angle, currentState, minIn, maxIn, minOut, maxOut) {
@@ -330,14 +424,26 @@ export function createCalibrationTracker({
   let reps = 0;
   const calibrationReps = [];
 
+  function abortCurrentRep() {
+    direction = 'UNKNOWN';
+    runMin = Infinity;
+    runMax = -Infinity;
+    startPeak = 0;
+    valleyAngle = Infinity;
+    peakAngle = -Infinity;
+    cycleStartTimeMs = 0;
+  }
+
   function processFrame(jointAngle, nowMs) {
     if (jointAngle === null || jointAngle === undefined || !Number.isFinite(jointAngle)) {
+      abortCurrentRep();
       return {
         jointSafe: true,
         reps,
         safeRepsCount: reps,
         setComplete: reps >= targetReps,
-        justCompletedRep: false
+        justCompletedRep: false,
+        aborted: true
       };
     }
 
@@ -413,6 +519,7 @@ export function createCalibrationTracker({
 
   return {
     processFrame,
+    abortCurrentRep,
     getSummary: () => ({
       reps,
       safeRepsCount: reps,
@@ -440,11 +547,17 @@ export function createRepTracker({
   baseline = null,
   k = 2,
   targetReps = 10,
-  minRepDurationMs = MIN_REP_DURATION_MS,
+  minRepDurationMs = null,
+  injuryProfile = null,
   isCalibration = false
 }) {
+  const resolvedMinRepMs =
+    minRepDurationMs !== null && minRepDurationMs !== undefined
+      ? minRepDurationMs
+      : resolveMinRepDurationMs(trackingConfig, injuryProfile);
+
   if (isCalibration) {
-    return createCalibrationTracker({ targetReps, minRepDurationMs });
+    return createCalibrationTracker({ targetReps, minRepDurationMs: resolvedMinRepMs });
   }
 
   const useAdaptive = thresholdMode === 'adaptive' && baseline?.status === 'approved';
@@ -478,8 +591,16 @@ export function createRepTracker({
   const landmarkSummary = [];
   const repRecords = [];
 
+  function abortCurrentRep() {
+    repState = 'START';
+    currentRepSafe = true;
+    currentRepAngles = { min: 180, max: 0 };
+    secondaryAtTarget = null;
+  }
+
   function processFrame(jointAngle, nowMs, secondaryAngle = null) {
     if (jointAngle === null || jointAngle === undefined || !Number.isFinite(jointAngle)) {
+      abortCurrentRep();
       return {
         jointSafe,
         reps,
@@ -487,6 +608,7 @@ export function createRepTracker({
         setComplete: reps >= targetReps,
         repState,
         justCompletedRep: false,
+        aborted: true,
         effectiveRange
       };
     }
@@ -530,7 +652,7 @@ export function createRepTracker({
       } else if (repState === 'FLEXED') {
         if (jointAngle > phaseHigh) {
           const durationMs = nowMs - repStartTimeMs;
-          if (durationMs >= minRepDurationMs) {
+          if (durationMs >= resolvedMinRepMs) {
             repState = 'EXTENDED';
             reps += 1;
             justCompletedRep = true;
@@ -578,6 +700,7 @@ export function createRepTracker({
 
   return {
     processFrame,
+    abortCurrentRep,
     getSummary: () => {
       const assessmentBreakdown = evaluateSessionBreakdown({
         trackingConfig,

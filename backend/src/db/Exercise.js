@@ -20,6 +20,7 @@ const ExerciseSchema = new mongoose.Schema({
     speed_min_s: Number,
     speed_max_s: Number,
     consistency_max_sd: Number,
+    min_rep_duration_ms: { type: Number, default: 350 },
     cue_over: String,
     cue_under: String,
     secondary_check: {
