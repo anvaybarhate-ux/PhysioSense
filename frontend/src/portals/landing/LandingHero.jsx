@@ -12,6 +12,16 @@ import {
   buildPersonSvgMarkup,
   createFigureProfile
 } from './proceduralFigures';
+import peepGirlShort from '../../reference/peeps/girl-with-short-hair.svg';
+import peepManLeg from '../../reference/peeps/man-holding-leg-up.svg';
+import peepBeardLong from '../../reference/peeps/man-with-beard-and-long-hair.svg';
+import peepBust from '../../reference/peeps/people.svg';
+import peepSitWoman from '../../reference/peeps/sitting-woman.svg';
+import peepSitCulture from '../../reference/peeps/woman-sitting-in-japanese-culture.svg';
+
+const PEEP_BUSTS = [peepBust, peepBeardLong];
+const PEEP_FULL = [peepGirlShort, peepManLeg];
+const PEEP_SEATED = [peepSitWoman, peepSitCulture];
 
 const SAMPLE_SEQUENCES = [
   {
@@ -197,8 +207,9 @@ const CSS = `
   position:absolute;z-index:2;left:0;right:0;bottom:0;height:46%;pointer-events:none;
 }
 .phy-hero .pw{position:absolute;left:0;transform-origin:50% 100%;transition:transform .35s cubic-bezier(.3,1.6,.5,1),filter .35s ease}
-.phy-hero .pe{width:100%;height:100%;will-change:transform}
+.phy-hero .pe{width:100%;height:100%;will-change:transform;transform-origin:50% 85%}
 .phy-hero .hp{position:relative;width:100%;height:100%}
+.phy-hero .peep-img{display:block;width:100%;height:100%;object-fit:cover;object-position:top center;user-select:none}
 .phy-hero .ok{
   position:absolute;left:62%;top:8%;width:22px;height:22px;border-radius:50%;
   background:var(--route);box-shadow:0 0 0 2.5px #fff;
@@ -407,19 +418,36 @@ export default function LandingHero({
         el.dataset.baseFilter = baseFilter;
         el.dataset.baseZ = String(10 + rIdx * 20 + c);
         el.style.cssText = `bottom:${row.bottomOffsetPct}%;width:${wPx.toFixed(1)}px;height:${hPx.toFixed(1)}px;z-index:${el.dataset.baseZ};filter:${baseFilter};`;
-        el.innerHTML = `<div class="pe"><div class="hp">${buildPersonSvgMarkup(profile, false)}<i class="ok"><svg viewBox="0 0 24 24"><path fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5"/></svg></i></div></div>`;
+
+        // Use user's reference/peeps SVGs in the farthest row, edge seated slots, and alternating mid-row figures
+        let peepSrc = null;
+        if (rIdx === 0) {
+          peepSrc = c % 3 === 0 ? PEEP_FULL[c % PEEP_FULL.length] : PEEP_BUSTS[c % PEEP_BUSTS.length];
+        } else if (isEdgeSeated) {
+          peepSrc = PEEP_SEATED[(rIdx + c) % PEEP_SEATED.length];
+        } else if (rIdx === 1 && c % 2 === 0) {
+          peepSrc = PEEP_BUSTS[(c + rIdx) % PEEP_BUSTS.length];
+        }
+
+        const isAssetPeep = Boolean(peepSrc);
+        if (isAssetPeep) {
+          el.innerHTML = `<div class="pe"><div class="hp"><img class="peep-img" src="${peepSrc}" alt="" draggable="false" decoding="async" /><i class="ok"><svg viewBox="0 0 24 24"><path fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5"/></svg></i></div></div>`;
+        } else {
+          el.innerHTML = `<div class="pe"><div class="hp">${buildPersonSvgMarkup(profile, false)}<i class="ok"><svg viewBox="0 0 24 24"><path fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5"/></svg></i></div></div>`;
+        }
         crowd.appendChild(el);
 
         const pe = el.firstChild;
         const hp = pe.firstChild;
-        const svg = hp.querySelector('svg');
-        animatePersonSvg(svg, profile, 0, false);
+        const svg = isAssetPeep ? null : hp.querySelector('svg');
+        if (svg) animatePersonSvg(svg, profile, 0, false);
 
         figures.push({
           el,
           pe,
           hp,
           svg,
+          isAssetPeep,
           profile,
           rowIdx: rIdx,
           bottomOffsetPct: row.bottomOffsetPct,
@@ -644,6 +672,7 @@ export default function LandingHero({
       let candidates = figures.filter(
         p =>
           p.state === 'idle' &&
+          !p.isAssetPeep &&
           !p.profile.seated &&
           p.rowIdx >= 1 &&
           p.xPct >= 14 &&
@@ -698,8 +727,11 @@ export default function LandingHero({
         const px = (p.xPct / 100) * W - mx * p.profile.depth * W * 0.015;
         p.px = px;
         if (draw) {
-          p.pe.style.transform = `translate3d(${(px - p.w / 2).toFixed(1)}px,0,0)`;
-          animatePersonSvg(p.svg, p.profile, now, p.state === 'locked');
+          const sway = Math.sin(now * p.profile.freq * 0.7 + p.profile.phaseOffset);
+          const breathY = p.isAssetPeep ? sway * 2.5 : 0;
+          const swayDeg = p.isAssetPeep ? sway * 1.4 : sway * 0.5;
+          p.pe.style.transform = `translate3d(${(px - p.w / 2).toFixed(1)}px,${breathY.toFixed(1)}px,0) rotate(${swayDeg.toFixed(2)}deg)`;
+          if (p.svg) animatePersonSvg(p.svg, p.profile, now, p.state === 'locked');
         }
       }
 
