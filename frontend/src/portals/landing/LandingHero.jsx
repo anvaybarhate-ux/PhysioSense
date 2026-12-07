@@ -1006,8 +1006,26 @@ export default function LandingHero({
               ))}
             </nav>
             <div className="acts">
-              <button type="button" className="btn ghost" onClick={onLogin}>Log in</button>
-              <button type="button" className="btn pri" onClick={onStartSession}>Get started</button>
+              <motion.button
+                type="button"
+                className="btn ghost"
+                onClick={onLogin}
+                whileHover={{ scale: 1.08, y: -2 }}
+                whileTap={{ scale: 0.97 }}
+                transition={NAV_SPRING}
+              >
+                Log in
+              </motion.button>
+              <motion.button
+                type="button"
+                className="btn pri"
+                onClick={onStartSession}
+                whileHover={{ scale: 1.08, y: -2 }}
+                whileTap={{ scale: 0.97 }}
+                transition={NAV_SPRING}
+              >
+                Get started
+              </motion.button>
             </div>
           </div>
         </header>
@@ -1029,8 +1047,26 @@ export default function LandingHero({
             PhysioSense watches your exercise form through your webcam, counts reps and coaches you in real time. Your video never leaves your device; your doctor sees only the numbers.
           </p>
           <div className="ctas">
-            <button type="button" className="btn pri" onClick={onStartSession}>Start a session</button>
-            <button type="button" className="btn" onClick={onForClinicians}>For clinicians</button>
+            <motion.button
+              type="button"
+              className="btn pri"
+              onClick={onStartSession}
+              whileHover={{ scale: 1.06, y: -2.5 }}
+              whileTap={{ scale: 0.97 }}
+              transition={NAV_SPRING}
+            >
+              Start a session
+            </motion.button>
+            <motion.button
+              type="button"
+              className="btn"
+              onClick={onForClinicians}
+              whileHover={{ scale: 1.06, y: -2.5 }}
+              whileTap={{ scale: 0.97 }}
+              transition={NAV_SPRING}
+            >
+              For clinicians
+            </motion.button>
           </div>
 
           <div className="mobile-pair" aria-hidden="true">
