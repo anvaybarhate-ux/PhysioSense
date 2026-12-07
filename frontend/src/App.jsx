@@ -5,12 +5,14 @@ import AuthPortal from './portals/AuthPortal.jsx';
 import DoctorDashboard from './portals/doctor/DoctorDashboard.jsx';
 import AdminDashboard from './portals/admin/AdminDashboard.jsx';
 import ResearchRecording from './portals/research/ResearchRecording.jsx';
+import VideoEvalMode from './portals/research/VideoEvalMode.jsx';
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 
 function AppContent() {
   const { user, logout } = useAuth();
   const [patientTab, setPatientTab] = useState('camera');
   const [researchMode, setResearchMode] = useState(false);
+  const [researchTab, setResearchTab] = useState('recording');
 
   if (!user) {
     return (
@@ -37,7 +39,13 @@ function AppContent() {
       </div>
 
       {researchMode && (user.researcher || user.role === 'admin') ? (
-        <ResearchRecording />
+        <div>
+          <div style={{ padding: '10px', borderBottom: '1px solid #ddd' }}>
+            <button type="button" onClick={() => setResearchTab('recording')}>Research Recording Mode</button>{' '}
+            <button type="button" onClick={() => setResearchTab('video_eval')}>Video File Evaluation Mode</button>
+          </div>
+          {researchTab === 'recording' ? <ResearchRecording /> : <VideoEvalMode />}
+        </div>
       ) : user.role === 'patient' ? (
         <div>
           <div style={{ padding: '10px' }}>
