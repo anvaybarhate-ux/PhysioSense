@@ -12,6 +12,7 @@ const PatientBaselineSchema = new mongoose.Schema({
   mean_velocity: { type: Number, required: true },
   mean_rep_duration_s: { type: Number, required: true },
   consistency_cv: { type: Number, required: true },
+  angle_space: { type: String, enum: ['2d', '3d'], default: '2d' },
   status: {
     type: String,
     enum: ['pending', 'approved', 'rejected'],

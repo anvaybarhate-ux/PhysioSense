@@ -47,11 +47,16 @@ router.get('/baselines', async (req, res) => {
 // POST /api/patient/baselines
 router.post('/baselines', async (req, res) => {
   try {
-    const { exercise_id, reps } = req.body;
+    const { exercise_id, reps, angle_space } = req.body;
     if (!exercise_id || !Array.isArray(reps) || reps.length < 5) {
       return res.status(400).json({
         error: { code: 'BAD_REQUEST', message: 'exercise_id and at least 5 calibration reps are required' }
       });
+    }
+
+    const angleSpace = angle_space || '2d';
+    if (angleSpace !== '2d' && angleSpace !== '3d') {
+      return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'angle_space must be 2d or 3d' } });
     }
 
     const exercise = await Exercise.findById(exercise_id);
@@ -70,6 +75,7 @@ router.post('/baselines', async (req, res) => {
       patient_id: req.user.id,
       exercise_id,
       ...metrics,
+      angle_space: angleSpace,
       status: 'pending'
     });
     await baseline.save();

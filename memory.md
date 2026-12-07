@@ -42,9 +42,9 @@
 
 ## 📍 Current Status (always keep this block up to date — overwrite this section only)
 
-- **Current Phase:** Phase 5 / Feature Branch `feat/voice-coaching` (Web Speech API Voice Coaching)
-- **Last worked on:** Built `frontend/src/voice/` (`cues.js` centralized multi-language cue dictionary + `voiceCoach.js` `speechSynthesis` wrapper with 4s rate limiting, single-utterance queue guard, mute toggle, unmount cancellation, and text fallback), added `cue_over`/`cue_under` overrides in `Exercise.js`, wired voice cues into `CameraView.jsx`, and added mocked `speechSynthesis` unit tests (`backend/tests/voice.test.js`).
-- **Next up:** Review `feat/voice-coaching` and proceed to next Phase 5 feature or Phase 6/7.
+- **Current Phase:** Phase 5 / Feature Branch `feat/tracking-robustness` (CV Tracking Robustness & Safety Gates)
+- **Last worked on:** Implemented One-Euro filter (`smoothing_mode = ema | one_euro`, default `ema`), configurable `min_rep_duration_ms` with `injuryProfile` max override, webcam `frameRate` (`ideal: 30, min: 24`) + FPS / `'Slow device'` notice, framing gate (`visibility >= 0.65`, `x/y in [0.05, 0.95]`) with mid-rep abort, 1s readiness check (`visibility >= 0.7`, 3s low-light warning), `pose_model = lite | full` + 100-frame benchmark with `< 20 fps` auto-fallback, and optional `angle_space = 2d | 3d` (`worldLandmarks`) with mixed-space doctor warning.
+- **Next up:** Review `feat/tracking-robustness` and run the in-browser 100-frame `lite` vs `full` benchmark in Chrome.
 - **Blocking issues:** None currently
 - **Tracked Follow-up:** Resolved: Doctor-facing "Pending Personal Exercises" approval view is now implemented in `DoctorDashboard.jsx` / `PendingPersonalExercises.jsx`.
 - **Note:** A styled hero component (`PhysioSenseHero.jsx`) and a cream/sage Bolt hero prototype already exist but are intentionally NOT wired into the app yet — they're parked for Phase 7
@@ -52,6 +52,43 @@
 ---
 
 ## Log (newest entries at the top)
+
+### [2026-12-07] — Tracking Robustness, Framing/Readiness Gates & Optional 3D Angle (`feat/tracking-robustness`)
+**Phase:** Phase 5 (CV Robustness)
+**Done by:** Antigravity
+
+**What changed:**
+- **One-Euro vs EMA Filter (`frontend/src/cv-engine/filters.js`, `CameraView.jsx`):** Implemented `createOneEuroFilter` (`minCutoff = 1.5`, `beta = 5.0`, `dCutoff = 1.0`) and `createLandmarkSmoother` supporting `smoothing_mode = 'ema' | 'one_euro'` (default `'ema'`).
+  - **Filter Benchmark Numbers (`backend/tests/trackingRobustness.test.js`, 30fps synthetic sequences):**
+    - Fast reps (0.4s/rep, ±2° noise): **EMA retention = 87.4%** (`reps = 0`) | **One-Euro retention = 92.5%** (`reps = 0`)
+    - Slow reps (3.0s/rep, ±2° noise): **EMA retention = 100.9%** (`reps = 3`) | **One-Euro retention = 100.5%** (`reps = 3`)
+    - Still noisy sequence (±3° noise): **EMA false_reps = 0** | **One-Euro false_reps = 0**
+  - **Decision:** Kept default `smoothing_mode = 'ema'` because One-Euro (`92.5%`) did not reach the `>= 95%` fast-rep retention threshold.
+- **Configurable `min_rep_duration_ms` (`Exercise.js`, `repEngine.js`):** Added `min_rep_duration_ms` (default `350`) to `Exercise.tracking_config` and `resolveMinRepDurationMs(trackingConfig, injuryProfile)` which takes the larger value when an injury profile sets a minimum duration.
+- **Webcam FPS & Model Benchmark (`CameraView.jsx`):** Requested `frameRate: { ideal: 30, min: 24 }`, added live FPS display + `'Slow device'` notice (`< 20 fps` for 2s), added `pose_model = 'lite' | 'full'` (default `'lite'`) and a 100-frame `Benchmark` button (`runModelBenchmark`) with automatic fallback to `'lite'` if `'full'` yields `< 20 fps`. *(Note: 100-frame MediaPipe GPU/CPU benchmark requires a live browser webcam session; not yet measured in headless CLI.)*
+- **Framing & Readiness Gates (`repEngine.js`, `CameraView.jsx`):** Added `isLandmarkUsable` (`visibility >= 0.65`, `x,y in [0.05, 0.95]`) and `checkFrameUsability` across primary + `secondary_check` triplets. Out-of-frame landmarks display `'Move back, keep your <joint names> in frame'`, pause counting, and call `abortCurrentRep()` so partial reps never count. Added 1s readiness hold (`visibility >= 0.7`) before counting starts, with `'Low visibility, face a light source'` after 3s of low visibility.
+- **Optional 3D Angle (`repEngine.js`, `Session.js`, `PatientBaseline.js`, `sessions.js`, `patient.js`, `doctor.js`, `PatientTrends.jsx`, `CameraView.jsx`):** Added `calculateAngle3D` using `worldLandmarks` (`angle_space = '2d' | '3d'`, default `'2d'`), persisted `angle_space` on `Session` and `PatientBaseline`, and added a doctor trends warning when baseline and sessions mix `2d` and `3d`.
+- **Tests (`backend/tests/trackingRobustness.test.js`):** Added 5 tests (28/28 total tests passing).
+
+**Files touched:**
+- `backend/src/db/Exercise.js`, `Session.js`, `PatientBaseline.js`
+- `backend/src/routes/sessions.js`, `patient.js`, `doctor.js`
+- `backend/tests/trackingRobustness.test.js`
+- `frontend/src/cv-engine/filters.js`, `repEngine.js`
+- `frontend/src/portals/patient/CameraView.jsx`
+- `frontend/src/portals/doctor/PatientTrends.jsx`
+- `memory.md`
+
+**Why / decisions made:**
+- Preserved `ema` as default `smoothing_mode`, `lite` as default `pose_model`, and `2d` as default `angle_space` so existing baseline/session behavior is completely unchanged unless opted in.
+
+**Next steps:**
+- Run the 100-frame `pose_model` benchmark in Chrome and record the ms/frame and fps numbers here.
+
+**Open issues / questions:**
+- None.
+
+---
 
 ### [2026-12-06] — Web Speech API Voice Coaching (`feat/voice-coaching`)
 **Phase:** Phase 5 (Differentiator — Voice Coaching)

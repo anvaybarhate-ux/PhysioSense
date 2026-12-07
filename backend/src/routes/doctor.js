@@ -116,9 +116,15 @@ router.get('/patients/:patientId/trends', verifyDoctorPatientLink, async (req, r
     .populate('exercise_id', 'name')
     .sort({ createdAt: -1 });
 
+    const approvedBaselines = await PatientBaseline.find({
+      patient_id: req.params.patientId,
+      status: 'approved'
+    }).sort({ created_at: -1 });
+
     res.json({
       activePlan,
-      sessions
+      sessions,
+      approvedBaselines
     });
   } catch (error) {
     console.error(error);

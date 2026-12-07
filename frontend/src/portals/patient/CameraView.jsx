@@ -4,11 +4,17 @@ import { useAuth } from '../../context/AuthContext';
 import { API_BASE_URL } from '../../config/api';
 import {
   CALIBRATION_TARGET_REPS,
+  LOW_LIGHT_WARN_MS,
+  READINESS_HOLD_MS,
+  READINESS_VISIBILITY_MIN,
   calculateAngle,
+  calculateAngle3D,
+  checkFrameUsability,
   computeEffectiveSafeRange,
   createRepTracker,
   getFailedCriterionMessages
 } from '../../cv-engine/repEngine';
+import { createLandmarkSmoother } from '../../cv-engine/filters';
 import { createVoiceCoach } from '../../voice/voiceCoach';
 
 const BODY_JOINTS = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
@@ -46,9 +52,25 @@ export default function CameraView() {
   const [calibrationStatus, setCalibrationStatus] = useState('');
   const [voiceMuted, setVoiceMuted] = useState(false);
   const [voiceCueText, setVoiceCueText] = useState('');
+  const [smoothingMode, setSmoothingMode] = useState('ema'); // 'ema' | 'one_euro'
+  const [poseModel, setPoseModel] = useState('lite'); // 'lite' | 'full'
+  const [angleSpace, setAngleSpace] = useState('2d'); // '2d' | '3d'
+  const [fpsDisplay, setFpsDisplay] = useState(0);
+  const [slowDevice, setSlowDevice] = useState(false);
+  const [framingWarning, setFramingWarning] = useState('');
+  const [readinessMsg, setReadinessMsg] = useState('Hold steady in frame to begin...');
+  const [isReady, setIsReady] = useState(false);
+  const [benchmarkResult, setBenchmarkResult] = useState('');
 
   const painRatingRef = useRef(null);
-  const prevLandmarksRef = useRef([]);
+  const smoother2DRef = useRef(createLandmarkSmoother({ mode: 'ema', emaAlpha: EMA_ALPHA }));
+  const smoother3DRef = useRef(createLandmarkSmoother({ mode: 'ema', emaAlpha: EMA_ALPHA }));
+  const poseLandmarkerRef = useRef(null);
+  const angleSpaceRef = useRef('2d');
+  const isReadyRef = useRef(false);
+  const readySinceRef = useRef(null);
+  const lowVisSinceRef = useRef(null);
+  const lowFpsSinceRef = useRef(null);
   const voiceCoachRef = useRef(null);
   if (!voiceCoachRef.current) {
     voiceCoachRef.current = createVoiceCoach({
@@ -92,7 +114,22 @@ export default function CameraView() {
       trackerRef.current = null;
     }
     isCalibrationRef.current = isCalibration;
+    isReadyRef.current = false;
+    readySinceRef.current = null;
+    lowVisSinceRef.current = null;
+    setIsReady(false);
+    setReadinessMsg('Hold steady in frame to begin...');
+    setFramingWarning('');
   }, [selectedExerciseId, exercises, thresholdMode, approvedBaseline, isCalibration]);
+
+  useEffect(() => {
+    smoother2DRef.current = createLandmarkSmoother({ mode: smoothingMode, emaAlpha: EMA_ALPHA });
+    smoother3DRef.current = createLandmarkSmoother({ mode: smoothingMode, emaAlpha: EMA_ALPHA });
+  }, [smoothingMode]);
+
+  useEffect(() => {
+    angleSpaceRef.current = angleSpace;
+  }, [angleSpace]);
 
   // Fetch patient baseline status for the selected exercise
   useEffect(() => {
@@ -162,13 +199,17 @@ export default function CameraView() {
     let poseLandmarker;
     let requestAnimationFrameId;
     let stream;
+    let cancelled = false;
 
     const initializeCameraAndModel = async () => {
+      setIsLoading(true);
+      setErrorMsg(null);
       try {
         const vision = await FilesetResolver.forVisionTasks(
           'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.12/wasm'
         );
-        const modelAssetPath = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+        const modelFile = poseModel === 'full' ? 'pose_landmarker_full' : 'pose_landmarker_lite';
+        const modelAssetPath = `https://storage.googleapis.com/mediapipe-models/pose_landmarker/${modelFile}/float16/1/${modelFile}.task`;
 
         try {
           poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
@@ -185,7 +226,15 @@ export default function CameraView() {
           });
         }
 
-        stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+        if (cancelled) {
+          poseLandmarker.close();
+          return;
+        }
+        poseLandmarkerRef.current = poseLandmarker;
+
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: 640, height: 480, frameRate: { ideal: 30, min: 24 } }
+        });
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
           videoRef.current.addEventListener('loadeddata', predictWebcam);
@@ -212,6 +261,9 @@ export default function CameraView() {
       const height = video.videoHeight;
 
       let lastVideoTime = -1;
+      let lastFrameTs = performance.now();
+      let emaFps = 30;
+      let lastFpsUiTs = 0;
 
       const renderLoop = () => {
         if (!video || video.currentTime === lastVideoTime) {
@@ -220,29 +272,32 @@ export default function CameraView() {
         }
         lastVideoTime = video.currentTime;
 
+        const nowMs = performance.now();
+        const dtMs = Math.max(1, nowMs - lastFrameTs);
+        lastFrameTs = nowMs;
+        emaFps = 0.85 * emaFps + 0.15 * (1000 / dtMs);
+        if (nowMs - lastFpsUiTs > 500) {
+          lastFpsUiTs = nowMs;
+          setFpsDisplay(Number(emaFps.toFixed(1)));
+          if (emaFps < 20) {
+            if (!lowFpsSinceRef.current) lowFpsSinceRef.current = nowMs;
+            if (nowMs - lowFpsSinceRef.current >= 2000) setSlowDevice(true);
+          } else {
+            lowFpsSinceRef.current = null;
+            setSlowDevice(false);
+          }
+        }
+
         try {
-          const results = poseLandmarker.detectForVideo(video, performance.now());
+          const results = poseLandmarker.detectForVideo(video, nowMs);
           canvasCtx.clearRect(0, 0, width, height);
 
           if (results.landmarks && results.landmarks.length > 0) {
-            const rawLandmarks = results.landmarks[0];
-            const smoothed = [];
-            const prev = prevLandmarksRef.current;
-
-            for (let i = 0; i < rawLandmarks.length; i++) {
-              const current = rawLandmarks[i];
-              if (prev[i]) {
-                smoothed[i] = {
-                  x: prev[i].x + EMA_ALPHA * (current.x - prev[i].x),
-                  y: prev[i].y + EMA_ALPHA * (current.y - prev[i].y),
-                  z: prev[i].z + EMA_ALPHA * (current.z - prev[i].z),
-                  visibility: current.visibility
-                };
-              } else {
-                smoothed[i] = { ...current };
-              }
-            }
-            prevLandmarksRef.current = smoothed;
+            const smoothed = smoother2DRef.current.smooth(results.landmarks[0], nowMs);
+            const smoothedWorld =
+              results.worldLandmarks && results.worldLandmarks.length > 0
+                ? smoother3DRef.current.smooth(results.worldLandmarks[0], nowMs)
+                : null;
 
             // DRAW CONNECTIONS
             canvasCtx.strokeStyle = 'rgba(0, 255, 0, 0.6)';
@@ -266,52 +321,80 @@ export default function CameraView() {
             if (ex && ex.tracking_config && tracker) {
               const cfg = ex.tracking_config;
               const [idxA, idxB, idxC] = cfg.landmark_triplet.map(Number);
+
+              const framing = checkFrameUsability(smoothed, cfg);
               let jointAngle = null;
-
-              if (smoothed[idxA]?.visibility > VISIBILITY_THRESHOLD &&
-                smoothed[idxB]?.visibility > VISIBILITY_THRESHOLD &&
-                smoothed[idxC]?.visibility > VISIBILITY_THRESHOLD) {
-                jointAngle = calculateAngle(smoothed[idxA], smoothed[idxB], smoothed[idxC]);
-              }
-
               let secondaryAngle = null;
-              if (cfg.secondary_check?.landmark_triplet?.length === 3) {
-                const [sA, sB, sC] = cfg.secondary_check.landmark_triplet.map(Number);
-                if (smoothed[sA]?.visibility > VISIBILITY_THRESHOLD &&
-                  smoothed[sB]?.visibility > VISIBILITY_THRESHOLD &&
-                  smoothed[sC]?.visibility > VISIBILITY_THRESHOLD) {
-                  secondaryAngle = calculateAngle(smoothed[sA], smoothed[sB], smoothed[sC]);
+
+              if (!framing.usable) {
+                setFramingWarning(`Move back, keep your ${framing.missingJoints.join(', ')} in frame`);
+                tracker.abortCurrentRep?.();
+                readySinceRef.current = null;
+              } else {
+                setFramingWarning('');
+
+                // Readiness check: 1s of usable landmarks with visibility >= 0.7
+                if (!isReadyRef.current) {
+                  if (framing.avgVisibility >= READINESS_VISIBILITY_MIN) {
+                    lowVisSinceRef.current = null;
+                    if (!readySinceRef.current) readySinceRef.current = nowMs;
+                    if (nowMs - readySinceRef.current >= READINESS_HOLD_MS) {
+                      isReadyRef.current = true;
+                      setIsReady(true);
+                      setReadinessMsg('');
+                    } else {
+                      setReadinessMsg('Hold steady in frame...');
+                    }
+                  } else {
+                    readySinceRef.current = null;
+                    if (!lowVisSinceRef.current) lowVisSinceRef.current = nowMs;
+                    if (nowMs - lowVisSinceRef.current >= LOW_LIGHT_WARN_MS) {
+                      setReadinessMsg('Low visibility, face a light source');
+                    }
+                  }
+                }
+
+                const use3D = angleSpaceRef.current === '3d' && smoothedWorld;
+                const src = use3D ? smoothedWorld : smoothed;
+                const angleFn = use3D ? calculateAngle3D : calculateAngle;
+
+                jointAngle = angleFn(src[idxA], src[idxB], src[idxC]);
+                if (cfg.secondary_check?.landmark_triplet?.length === 3) {
+                  const [sA, sB, sC] = cfg.secondary_check.landmark_triplet.map(Number);
+                  secondaryAngle = angleFn(src[sA], src[sB], src[sC]);
                 }
               }
 
-              const frameRes = tracker.processFrame(jointAngle, performance.now(), secondaryAngle);
-              jointSafeRef.current = frameRes.jointSafe;
+              if (isReadyRef.current) {
+                const frameRes = tracker.processFrame(jointAngle, nowMs, secondaryAngle);
+                jointSafeRef.current = frameRes.jointSafe;
 
-              if (!isCalibrationRef.current && !frameRes.jointSafe && jointAngle !== null) {
-                voiceCoachRef.current?.onUnsafeAngle({
-                  angle: jointAngle,
-                  safeMin: frameRes.effectiveRange.safe_min,
-                  safeMax: frameRes.effectiveRange.safe_max,
-                  trackingConfig: cfg
-                });
-              }
+                if (!isCalibrationRef.current && !frameRes.jointSafe && jointAngle !== null) {
+                  voiceCoachRef.current?.onUnsafeAngle({
+                    angle: jointAngle,
+                    safeMin: frameRes.effectiveRange.safe_min,
+                    safeMax: frameRes.effectiveRange.safe_max,
+                    trackingConfig: cfg
+                  });
+                }
 
-              if (frameRes.justCompletedRep) {
-                repsRef.current = frameRes.reps;
-                setReps(frameRes.reps);
-                if (frameRes.setComplete) {
-                  if (isCalibrationRef.current && !calibrationSubmittedRef.current) {
-                    calibrationSubmittedRef.current = true;
-                    const summary = tracker.getSummary();
-                    submitCalibration(ex._id, summary.calibrationReps);
+                if (frameRes.justCompletedRep) {
+                  repsRef.current = frameRes.reps;
+                  setReps(frameRes.reps);
+                  if (frameRes.setComplete) {
+                    if (isCalibrationRef.current && !calibrationSubmittedRef.current) {
+                      calibrationSubmittedRef.current = true;
+                      const summary = tracker.getSummary();
+                      submitCalibration(ex._id, summary.calibrationReps);
+                    } else if (!isCalibrationRef.current) {
+                      voiceCoachRef.current?.onSetComplete();
+                      const summary = tracker.getSummary();
+                      setSessionBreakdown(summary.assessmentBreakdown);
+                      setSetComplete(true);
+                    }
                   } else if (!isCalibrationRef.current) {
-                    voiceCoachRef.current?.onSetComplete();
-                    const summary = tracker.getSummary();
-                    setSessionBreakdown(summary.assessmentBreakdown);
-                    setSetComplete(true);
+                    voiceCoachRef.current?.onRepCounted(frameRes.reps);
                   }
-                } else if (!isCalibrationRef.current) {
-                  voiceCoachRef.current?.onRepCounted(frameRes.reps);
                 }
               }
 
@@ -352,7 +435,8 @@ export default function CameraView() {
               }
             }
           } else {
-            prevLandmarksRef.current = [];
+            smoother2DRef.current.reset();
+            smoother3DRef.current.reset();
           }
         } catch (e) {
           console.error('Detection error:', e);
@@ -366,12 +450,39 @@ export default function CameraView() {
     initializeCameraAndModel();
 
     return () => {
+      cancelled = true;
       if (requestAnimationFrameId) cancelAnimationFrame(requestAnimationFrameId);
       if (poseLandmarker) poseLandmarker.close();
+      poseLandmarkerRef.current = null;
       if (stream) stream.getTracks().forEach(t => t.stop());
       voiceCoachRef.current?.cancel();
     };
-  }, []);
+  }, [poseModel]);
+
+  const runModelBenchmark = () => {
+    const landmarker = poseLandmarkerRef.current;
+    const video = videoRef.current;
+    if (!landmarker || !video || video.readyState < 2) {
+      setBenchmarkResult('Camera/model not ready for benchmark.');
+      return;
+    }
+    const frames = 100;
+    const start = performance.now();
+    for (let i = 0; i < frames; i++) {
+      landmarker.detectForVideo(video, start + i * 16);
+    }
+    const elapsedMs = performance.now() - start;
+    const avgMs = elapsedMs / frames;
+    const fps = 1000 / avgMs;
+    if (poseModel === 'full' && fps < 20) {
+      setBenchmarkResult(
+        `Model full: ${avgMs.toFixed(1)} ms/frame (${fps.toFixed(1)} fps < 20) — falling back to lite.`
+      );
+      setPoseModel('lite');
+    } else {
+      setBenchmarkResult(`Model ${poseModel}: ${avgMs.toFixed(1)} ms/frame (${fps.toFixed(1)} fps)`);
+    }
+  };
 
   const submitCalibration = async (exerciseId, calibrationReps) => {
     setCalibrationStatus('saving');
@@ -384,7 +495,8 @@ export default function CameraView() {
         },
         body: JSON.stringify({
           exercise_id: exerciseId,
-          reps: calibrationReps
+          reps: calibrationReps,
+          angle_space: angleSpace
         })
       });
       if (!res.ok) throw new Error('Failed to save calibration baseline');
@@ -417,6 +529,7 @@ export default function CameraView() {
       breakdown_score: summary.breakdownScore,
       pain_rating: painValue,
       threshold_mode: summary.assessmentBreakdown.mode_used,
+      angle_space: angleSpace,
       assessment_breakdown: summary.assessmentBreakdown,
       landmark_summary: summary.landmarkSummary
     };
@@ -493,7 +606,34 @@ export default function CameraView() {
         >
           {voiceMuted ? 'Unmute Voice' : 'Mute Voice'}
         </button>
+        {' '}
+        <strong>Smoothing: </strong>
+        <select value={smoothingMode} onChange={e => setSmoothingMode(e.target.value)}>
+          <option value="ema">EMA (default)</option>
+          <option value="one_euro">One-Euro</option>
+        </select>
+        {' '}
+        <strong>Model: </strong>
+        <select value={poseModel} onChange={e => setPoseModel(e.target.value)}>
+          <option value="lite">Lite (default)</option>
+          <option value="full">Full</option>
+        </select>
+        {' '}
+        <strong>Angle Space: </strong>
+        <select value={angleSpace} onChange={e => setAngleSpace(e.target.value)}>
+          <option value="2d">2D (default)</option>
+          <option value="3d">3D (worldLandmarks)</option>
+        </select>
+        {' '}
+        <button type="button" onClick={runModelBenchmark}>Benchmark (100 frames)</button>
       </div>
+
+      <p style={{ fontSize: '0.85em', color: '#555' }}>
+        FPS: {fpsDisplay} {slowDevice ? '— Slow device' : ''}
+        {benchmarkResult ? ` | ${benchmarkResult}` : ''}
+      </p>
+      {framingWarning && <p style={{ color: 'red', fontWeight: 'bold' }}>{framingWarning}</p>}
+      {!isReady && readinessMsg && <p style={{ color: 'orange', fontWeight: 'bold' }}>{readinessMsg}</p>}
 
       {!voiceAvailable && (
         <p>Voice synthesis unavailable in this browser — showing text cues below.</p>
