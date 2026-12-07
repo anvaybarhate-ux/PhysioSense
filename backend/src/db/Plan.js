@@ -10,7 +10,8 @@ const PlanSchema = new mongoose.Schema({
     reps: { type: Number, required: true },
     frequency: { type: String, required: true }
   }],
-  active: { type: Boolean, default: true }
+  active: { type: Boolean, default: true },
+  synthetic: { type: Boolean, default: false }
 });
 
 module.exports = mongoose.model('Plan', PlanSchema);

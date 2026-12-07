@@ -1,4 +1,14 @@
 import React, { useEffect, useState } from 'react';
+import {
+  CartesianGrid,
+  Legend,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis
+} from 'recharts';
 import { useAuth } from '../../context/AuthContext';
 import { API_BASE_URL } from '../../config/api';
 
@@ -8,15 +18,21 @@ export default function PatientTrends({ patientId }) {
   const [activePlan, setActivePlan] = useState(null);
   const [sessions, setSessions] = useState([]);
   const [approvedBaselines, setApprovedBaselines] = useState([]);
+  const [longitudinal, setLongitudinal] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
     const fetchTrends = async () => {
       try {
-        const res = await fetch(`${API_BASE_URL}/api/doctor/patients/${patientId}/trends`, {
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
+        const [res, longRes] = await Promise.all([
+          fetch(`${API_BASE_URL}/api/doctor/patients/${patientId}/trends`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+          }),
+          fetch(`${API_BASE_URL}/api/doctor/patients/${patientId}/longitudinal`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+          })
+        ]);
         const data = await res.json();
         
         if (!res.ok) throw new Error(data.error?.message || 'Failed to fetch trends');
@@ -24,6 +40,9 @@ export default function PatientTrends({ patientId }) {
         setActivePlan(data.activePlan);
         setSessions(data.sessions);
         setApprovedBaselines(data.approvedBaselines || []);
+        if (longRes.ok) {
+          setLongitudinal(await longRes.json());
+        }
       } catch (err) {
         setError(err.message);
       } finally {
@@ -184,6 +203,45 @@ export default function PatientTrends({ patientId }) {
               </table>
             </details>
           )}
+        </div>
+      )}
+
+      {longitudinal && longitudinal.exercises?.length > 0 && (
+        <div style={{ marginBottom: '20px' }}>
+          <h4>Longitudinal Trends &amp; Flags (Decision support only — not a diagnosis)</h4>
+          {longitudinal.exercises.map(ex => {
+            const chartData = ex.series.map(pt => ({
+              ...pt,
+              label: new Date(pt.date).toLocaleDateString()
+            }));
+            const a = ex.analysis;
+            return (
+              <div key={ex.exercise_id} style={{ border: '1px solid #ccc', padding: '12px', marginBottom: '15px' }}>
+                <h5>{ex.exercise_name} — Flag: {a.flag}</h5>
+                <p>{a.message}</p>
+                {a.numbers && (
+                  <p style={{ fontSize: '0.9em' }}>
+                    Window: {a.numbers.window_size} | ROM slope: {a.numbers.rom_slope ?? 'n/a'} | Form slope: {a.numbers.form_slope ?? 'n/a'} | Pain slope: {a.numbers.pain_slope ?? 'n/a'}
+                  </p>
+                )}
+                <div style={{ width: '100%', height: 240 }}>
+                  <ResponsiveContainer>
+                    <LineChart data={chartData}>
+                      <CartesianGrid strokeDasharray="3 3" />
+                      <XAxis dataKey="label" />
+                      <YAxis yAxisId="left" />
+                      <YAxis yAxisId="right" orientation="right" domain={[0, 10]} />
+                      <Tooltip />
+                      <Legend />
+                      <Line yAxisId="left" type="monotone" dataKey="rom_deg" name="ROM (deg)" stroke="#2563eb" />
+                      <Line yAxisId="left" type="monotone" dataKey="form_score" name="Form (%)" stroke="#16a34a" />
+                      <Line yAxisId="right" type="monotone" dataKey="pain_rating" name="Pain (0-10)" stroke="#dc2626" />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
 

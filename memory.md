@@ -42,9 +42,9 @@
 
 ## 📍 Current Status (always keep this block up to date — overwrite this section only)
 
-- **Current Phase:** Phase 5 / Feature Branch `feat/tracking-robustness` (CV Tracking Robustness & Safety Gates)
-- **Last worked on:** Implemented One-Euro filter (`smoothing_mode = ema | one_euro`, default `ema`), configurable `min_rep_duration_ms` with `injuryProfile` max override, webcam `frameRate` (`ideal: 30, min: 24`) + FPS / `'Slow device'` notice, framing gate (`visibility >= 0.65`, `x/y in [0.05, 0.95]`) with mid-rep abort, 1s readiness check (`visibility >= 0.7`, 3s low-light warning), `pose_model = lite | full` + 100-frame benchmark with `< 20 fps` auto-fallback, and optional `angle_space = 2d | 3d` (`worldLandmarks`) with mixed-space doctor warning.
-- **Next up:** Review `feat/tracking-robustness` and run the in-browser 100-frame `lite` vs `full` benchmark in Chrome.
+- **Current Phase:** Phase 5 / Feature Branch `feat/longitudinal` (Longitudinal Regression, Alerts & Synthetic Seed)
+- **Last worked on:** Implemented `backend/src/utils/longitudinal.js` (linear-regression slopes & `improving | divergence | plateau | insufficient_data` flags with underlying numbers), `Alert` collection + auto-trigger on `POST /api/sessions` + `GET /api/doctor/alerts` + `PATCH /api/doctor/alerts/:alertId/acknowledge`, `GET /api/doctor/patients/:patientId/longitudinal`, Recharts `LineChart` + flag list in `PatientTrends.jsx`, `Alerts` tab in `DoctorDashboard.jsx`, `backend/seed-synthetic.js` (with `synthetic: true` excluded from all standard queries/stats), and `backend/tests/longitudinal.test.js` (32/32 tests passing).
+- **Next up:** Review `feat/longitudinal` and merge into `main`, or proceed to Phase 7 visual polish.
 - **Blocking issues:** None currently
 - **Tracked Follow-up:** Resolved: Doctor-facing "Pending Personal Exercises" approval view is now implemented in `DoctorDashboard.jsx` / `PendingPersonalExercises.jsx`.
 - **Note:** A styled hero component (`PhysioSenseHero.jsx`) and a cream/sage Bolt hero prototype already exist but are intentionally NOT wired into the app yet — they're parked for Phase 7
@@ -52,6 +52,39 @@
 ---
 
 ## Log (newest entries at the top)
+
+### [2026-12-07] — Longitudinal Trends, Divergence Alerts & Synthetic Seed (`feat/longitudinal`)
+**Phase:** Phase 5 (Differentiator — Smart Alerts & Longitudinal Trends)
+**Done by:** Antigravity
+
+**What changed:**
+- **Longitudinal Trend Engine (`backend/src/utils/longitudinal.js`):** Implemented `linearRegressionSlope`, `extractSessionRomDeg`, `buildLongitudinalSeries` (ROM, form score, pain, rolling 7-day adherence), and `analyzeLongitudinalTrends` over last `N` sessions (default `5`), producing `improving`, `divergence`, `plateau`, or `insufficient_data` with explicit slope numbers and `"Decision support only — not a clinical diagnosis."`
+- **Alert Model & Endpoints (`Alert.js`, `sessions.js`, `doctor.js`):** Created `Alert` schema (`patient_id`, `doctor_id`, `exercise_id`, `type`, `details`, `created_at`, `resolved`, `resolved_at`, `synthetic`). `POST /api/sessions` auto-creates a `divergence` alert when the latest window triggers `divergence`. Added `GET /api/doctor/patients/:patientId/longitudinal` (`verifyDoctorPatientLink`), `GET /api/doctor/alerts`, and `PATCH /api/doctor/alerts/:alertId/acknowledge` (with `ACKNOWLEDGE_ALERT` audit log).
+- **Doctor Dashboard & Recharts (`DoctorDashboard.jsx`, `PatientTrends.jsx`, `frontend/package.json`):** Installed `recharts` (per `rules.md`) and added an unstyled Recharts `LineChart` (ROM & Form vs. Pain over time) + flag list in `PatientTrends.jsx`, plus an `Alerts` tab with `Acknowledge` buttons in `DoctorDashboard.jsx`.
+- **Synthetic Seed & Isolation (`backend/seed-synthetic.js`, `User.js`, `Plan.js`, `Session.js`, `admin.js`, `doctor.js`):** Added `synthetic` boolean flag to models and excluded `synthetic: true` records from all standard doctor/admin queries and stats. Created `seed-synthetic.js` generating synthetic improving and diverging patients/sessions for UI testing only.
+- **Tests (`backend/tests/longitudinal.test.js`):** Added 5 tests covering regression slopes, all 4 flag types, ownership checks, alert creation/acknowledgement, and synthetic data exclusion (32/32 total tests passing).
+
+**Files touched:**
+- `backend/seed-synthetic.js`
+- `backend/src/db/Alert.js`, `Plan.js`, `Session.js`, `User.js`
+- `backend/src/routes/admin.js`, `doctor.js`, `sessions.js`
+- `backend/src/utils/longitudinal.js`
+- `backend/tests/longitudinal.test.js`
+- `frontend/package.json`, `package-lock.json`
+- `frontend/src/portals/doctor/DoctorDashboard.jsx`, `PatientTrends.jsx`
+- `memory.md`
+
+**Why / decisions made:**
+- Installed `recharts` in `frontend/` as the preferred charting library specified in `rules.md`.
+- Excluded `synthetic: true` by default on all backend endpoints so synthetic UI test data never contaminates real stats, trends, or exports.
+
+**Next steps:**
+- Review `feat/longitudinal` and merge into `main`.
+
+**Open issues / questions:**
+- None.
+
+---
 
 ### [2026-12-07] — Tracking Robustness, Framing/Readiness Gates & Optional 3D Angle (`feat/tracking-robustness`)
 **Phase:** Phase 5 (CV Robustness)

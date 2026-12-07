@@ -12,6 +12,7 @@ const SessionSchema = new mongoose.Schema({
   angle_space: { type: String, enum: ['2d', '3d'], default: '2d' },
   assessment_breakdown: { type: mongoose.Schema.Types.Mixed, default: null },
   landmark_summary: { type: mongoose.Schema.Types.Mixed, default: [] },
+  synthetic: { type: Boolean, default: false },
   createdAt: { type: Date, default: Date.now }
 });
 
