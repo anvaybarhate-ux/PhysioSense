@@ -16,6 +16,8 @@ const exerciseRoutes = require('./routes/exercises');
 const doctorRoutes = require('./routes/doctor');
 const adminRoutes = require('./routes/admin');
 const patientRoutes = require('./routes/patient');
+const notificationRoutes = require('./routes/notifications');
+const { startReminderScheduler } = require('./scheduling/reminders');
 
 app.use('/api/sessions', sessionRoutes);
 app.use('/api/auth', authRoutes);
@@ -23,6 +25,7 @@ app.use('/api/exercises', exerciseRoutes);
 app.use('/api/doctor', doctorRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/patient', patientRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', mongo: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected' });
@@ -39,6 +42,7 @@ const start = async () => {
     const PORT = process.env.PORT || 5001;
     const server = app.listen(PORT, () => {
       console.log(`Backend server running on port ${PORT}`);
+      startReminderScheduler();
     });
     server.on('error', (err) => {
       console.error('Server error:', err);
