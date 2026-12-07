@@ -1,9 +1,15 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision';
 import { useAuth } from '../../context/AuthContext';
 import { API_BASE_URL } from '../../config/api';
 import { calculateAngle, createRepTracker } from '../../cv-engine/repEngine';
 import { createLandmarkSmoother } from '../../cv-engine/filters';
+import {
+  DEFAULT_MIN_REPS,
+  buildCompletenessCsv,
+  buildReducedProtocolConditions,
+  evaluateProtocolCompleteness
+} from './robustnessProtocol';
 
 const BODY_JOINTS = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
 
@@ -17,6 +23,11 @@ export default function ResearchRecording() {
   const framesRef = useRef([]);
 
   const [exercises, setExercises] = useState([]);
+  const [recordings, setRecordings] = useState([]);
+  const [minReps, setMinReps] = useState(DEFAULT_MIN_REPS);
+  const [scopeBySubject, setScopeBySubject] = useState(true);
+  const [activeConditionKey, setActiveConditionKey] = useState('');
+  const [flaggedKeys, setFlaggedKeys] = useState([]);
   const [recording, setRecording] = useState(false);
   const [frameCount, setFrameCount] = useState(0);
   const [repCount, setRepCount] = useState(0);
@@ -37,6 +48,21 @@ export default function ResearchRecording() {
     threshold_mode: 'fixed'
   });
 
+  const loadRecordings = useCallback(async () => {
+    if (!token) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/research/recordings`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json();
+      if (res.ok && Array.isArray(data)) {
+        setRecordings(data);
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  }, [token]);
+
   useEffect(() => {
     const loadExercises = async () => {
       try {
@@ -52,8 +78,11 @@ export default function ResearchRecording() {
         console.error(err);
       }
     };
-    if (token) loadExercises();
-  }, [token]);
+    if (token) {
+      loadExercises();
+      loadRecordings();
+    }
+  }, [token, loadRecordings]);
 
   useEffect(() => {
     let stream;
@@ -192,6 +221,10 @@ export default function ResearchRecording() {
       if (!res.ok) throw new Error(data.error?.message || 'Failed to save recording');
       setSavedRecording(data);
       setStatus(`Saved recording ${data._id} (${data.frames?.length || 0} frames, ${data.reps?.length || 0} reps).`);
+      if (activeConditionKey) {
+        setFlaggedKeys(prev => prev.filter(k => k !== activeConditionKey));
+      }
+      await loadRecordings();
     } catch (err) {
       setError(err.message);
       setStatus('');
@@ -207,6 +240,64 @@ export default function ResearchRecording() {
     a.download = `recording-${savedRecording.subject_id}-${savedRecording._id}.json`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const protocolConditions = useMemo(() => buildReducedProtocolConditions(), []);
+  const checklistRows = useMemo(
+    () =>
+      evaluateProtocolCompleteness({
+        conditions: protocolConditions,
+        recordings,
+        exerciseId: form.exercise_id,
+        subjectId: scopeBySubject ? form.subject_id : '',
+        minReps,
+        flaggedKeys
+      }),
+    [protocolConditions, recordings, form.exercise_id, scopeBySubject, form.subject_id, minReps, flaggedKeys]
+  );
+
+  const selectCondition = row => {
+    setForm(prev => ({
+      ...prev,
+      viewpoint: row.viewpoint,
+      lighting: row.lighting,
+      distance: row.distance,
+      background: row.background,
+      occlusion: row.occlusion
+    }));
+    setActiveConditionKey(row.key);
+    setStatus(`Pre-filled protocol condition: ${row.label} (target >= ${minReps} reps).`);
+    setError('');
+  };
+
+  const toggleFlagRerecord = key => {
+    setFlaggedKeys(prev => (prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]));
+  };
+
+  const exportCompletenessCsv = () => {
+    const ex = exercises.find(e => e._id === form.exercise_id);
+    const csv = buildCompletenessCsv(checklistRows, {
+      exerciseId: form.exercise_id,
+      exerciseName: ex?.name || '',
+      subjectId: scopeBySubject ? form.subject_id : 'ALL'
+    });
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const safeEx = (ex?.name || 'exercise').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    a.download = `completeness-${scopeBySubject ? form.subject_id : 'all'}-${safeEx}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const recordedCount = checklistRows.filter(r => r.status === 'recorded').length;
+  const rerecordCount = checklistRows.filter(r => r.status === 'needs_rerecord').length;
+  const notRecordedCount = checklistRows.filter(r => r.status === 'not_recorded').length;
+  const statusLabels = {
+    not_recorded: 'not recorded',
+    recorded: 'recorded',
+    needs_rerecord: 'needs re-record'
   };
 
   return (
@@ -287,10 +378,83 @@ export default function ResearchRecording() {
         {savedRecording && (
           <button type="button" onClick={downloadJson}>Download JSON</button>
         )}{' '}
-        <span>Frames: {frameCount} | Reps: {repCount}</span>
+        <span>
+          Frames: {frameCount} | Reps: {repCount}
+          {activeConditionKey ? ` / ${minReps} (active condition: ${activeConditionKey})` : ''}
+        </span>
       </div>
 
       <video ref={videoRef} width={640} height={480} autoPlay playsInline style={{ transform: 'scaleX(-1)' }} />
+
+      <div style={{ marginTop: '20px', borderTop: '1px solid #ccc', paddingTop: '12px' }}>
+        <h3>Guided Robustness Protocol Runner (Reduced One-Factor-at-a-Time Design)</h3>
+        <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap', marginBottom: '8px' }}>
+          <label>
+            Min Reps per Condition:{' '}
+            <input
+              type="number"
+              min={1}
+              value={minReps}
+              onChange={e => setMinReps(Math.max(1, Number(e.target.value) || DEFAULT_MIN_REPS))}
+              style={{ width: '64px' }}
+            />
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={scopeBySubject}
+              onChange={e => setScopeBySubject(e.target.checked)}
+            />{' '}
+            Scope checklist to Subject ID ({form.subject_id || 'ALL'})
+          </label>
+          <button type="button" onClick={exportCompletenessCsv}>
+            Export Completeness CSV
+          </button>
+          <span>
+            Recorded: {recordedCount}/{checklistRows.length} | Needs Re-record: {rerecordCount} | Not Recorded: {notRecordedCount}
+          </span>
+        </div>
+
+        <table border="1" cellPadding="6" style={{ borderCollapse: 'collapse', width: '100%' }}>
+          <thead>
+            <tr>
+              <th>Condition</th>
+              <th>Factor</th>
+              <th>Lighting</th>
+              <th>Viewpoint</th>
+              <th>Distance</th>
+              <th>Background</th>
+              <th>Occlusion</th>
+              <th>Best / Min Reps</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {checklistRows.map(row => (
+              <tr key={row.key} style={activeConditionKey === row.key ? { fontWeight: 'bold' } : undefined}>
+                <td>{row.label}</td>
+                <td>{row.factor}</td>
+                <td>{row.lighting}</td>
+                <td>{row.viewpoint}</td>
+                <td>{row.distance}</td>
+                <td>{row.background}</td>
+                <td>{row.occlusion}</td>
+                <td>{row.best_rep_count} / {row.min_reps}</td>
+                <td>{statusLabels[row.status]}</td>
+                <td>
+                  <button type="button" disabled={recording} onClick={() => selectCondition(row)}>
+                    Pre-fill Metadata
+                  </button>{' '}
+                  <button type="button" onClick={() => toggleFlagRerecord(row.key)}>
+                    {flaggedKeys.includes(row.key) ? 'Clear Re-record Flag' : 'Flag Re-record'}
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

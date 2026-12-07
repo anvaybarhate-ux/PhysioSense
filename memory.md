@@ -42,9 +42,9 @@
 
 ## 📍 Current Status (always keep this block up to date — overwrite this section only)
 
-- **Current Phase:** Phase 5 / Feature Branch `research/temporal-features` (Per-Rep Temporal & Kinematic Feature Extraction)
-- **Last worked on:** Added pure `frontend/src/cv-engine/temporalFeatures.js` (`computeRepTemporalFeatures`, `resampleTrajectory` to 50 points, missing/null frame handling), integrated `temporal_features` into `repEngine.js` (`repPhaseRecords` for research recordings and `sessionRepSummaries` for `CameraView.jsx` `landmark_summary`), updated `ResearchRecording.js` and `research/data/schema.json`, and added `backend/tests/temporalFeatures.test.js` (33/33 backend tests passing, frontend `vite build` clean).
-- **Next up:** Review `research/temporal-features` and merge into `main`, or proceed to Phase 7 visual polish.
+- **Current Phase:** Phase 5 / Feature Branch `research/robustness-runner` (Guided Robustness Protocol Runner)
+- **Last worked on:** Added `frontend/src/portals/research/robustnessProtocol.js` (one-factor-at-a-time reduced design around baseline, completeness evaluator with `not_recorded` / `recorded` / `needs_rerecord`, default `minReps = 10`, and CSV export), wired the guided checklist + metadata pre-fill + CSV download into `ResearchRecording.jsx` with no new DB types, and added `backend/tests/robustnessProtocol.test.js` (36/36 backend tests passing, frontend `vite build` clean).
+- **Next up:** Review `research/robustness-runner` and merge into `main`, or proceed to Phase 7 visual polish.
 - **Blocking issues:** None currently
 - **Tracked Follow-up:** Resolved: Doctor-facing "Pending Personal Exercises" approval view is now implemented in `DoctorDashboard.jsx` / `PendingPersonalExercises.jsx`.
 - **Note:** A styled hero component (`PhysioSenseHero.jsx`) and a cream/sage Bolt hero prototype already exist but are intentionally NOT wired into the app yet — they're parked for Phase 7
@@ -52,6 +52,11 @@
 ---
 
 ## Log (newest entries at the top)
+
+### 2026-12-07 — `research/robustness-runner`: Guided Robustness Protocol Runner
+- **Added `frontend/src/portals/research/robustnessProtocol.js`:** Pure module implementing a reduced one-factor-at-a-time (OFAT) design around the baseline (`normal` light, `front` viewpoint, `medium` distance, `plain` background, `none` occlusion), covering `lighting` x3, `viewpoint` x3, `distance` x3, `background` x2, `occlusion` x2 minus baseline duplicates (9 unique conditions). Evaluates status (`not_recorded`, `recorded`, `needs_rerecord`) against `minReps` (default `10`) using existing `ResearchRecording` documents only (no new DB types) and generates a completeness report CSV.
+- **Updated `frontend/src/portals/research/ResearchRecording.jsx`:** Added the Guided Robustness Protocol Runner checklist table with per-condition status, `Pre-fill Metadata` action, `Flag Re-record` toggle, `Min Reps` input (default `10`), subject-scoping toggle, live `Reps: X / minReps` indicator, auto-refresh on save, and `Export Completeness CSV` button.
+- **Tests:** Added `backend/tests/robustnessProtocol.test.js` (3/3 passing; 36/36 total backend tests passing, `frontend` `vite build` clean).
 
 ### 2026-12-07 — `research/temporal-features`: Per-Rep Temporal & Kinematic Features
 - **Added `frontend/src/cv-engine/temporalFeatures.js`:** Pure JS module (no React/DOM) exporting `TRAJECTORY_POINTS = 50`, `resampleTrajectory(validFrames, nPoints = 50)` (linear interpolation over normalized time `[0, 1]`), and `computeRepTemporalFeatures(frames, phaseTimestamps)` computing `rom`, `rep_duration_s`, `phase_durations` (`flex_phase_s`, `extend_phase_s`), `mean_velocity`, `peak_velocity`, `smoothness_normalized_jerk`, `trajectory_50`, and `valid_frame_count` while gracefully filtering `null`/`undefined`/`NaN` frames and `< 2` valid-frame edge cases.
