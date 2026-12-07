@@ -7,6 +7,7 @@ import PlanAssignmentForm from './PlanAssignmentForm';
 import PendingPersonalExercises from './PendingPersonalExercises';
 import PendingBaselines from './PendingBaselines';
 import VideoCallRoom from '../shared/VideoCallRoom';
+import WindowCard from '../../components/ui/WindowCard';
 
 export default function DoctorDashboard() {
   const { token } = useAuth();
@@ -72,41 +73,41 @@ export default function DoctorDashboard() {
   return (
     <div style={{ padding: '20px' }}>
       <h2>Doctor Dashboard</h2>
-      <div style={{ display: 'flex', gap: '10px', marginBottom: '20px' }}>
+      <div className="phy-tab-bar" style={{ display: 'flex', gap: '10px', marginBottom: '20px', flexWrap: 'wrap' }}>
         <button 
           onClick={() => setActiveTab('patients')}
-          style={{ fontWeight: activeTab === 'patients' ? 'bold' : 'normal' }}
+          className={activeTab === 'patients' ? 'phy-tab-btn-active' : ''}
         >
           My Patients
         </button>
         <button 
           onClick={() => setActiveTab('assign')}
-          style={{ fontWeight: activeTab === 'assign' ? 'bold' : 'normal' }}
+          className={activeTab === 'assign' ? 'phy-tab-btn-active' : ''}
         >
           Assign New Plan
         </button>
         <button 
           onClick={() => setActiveTab('pending_exercises')}
-          style={{ fontWeight: activeTab === 'pending_exercises' ? 'bold' : 'normal' }}
+          className={activeTab === 'pending_exercises' ? 'phy-tab-btn-active' : ''}
         >
           Pending Personal Exercises
         </button>
         <button 
           onClick={() => setActiveTab('pending_baselines')}
-          style={{ fontWeight: activeTab === 'pending_baselines' ? 'bold' : 'normal' }}
+          className={activeTab === 'pending_baselines' ? 'phy-tab-btn-active' : ''}
         >
           Pending Baselines
         </button>
         <button 
           onClick={() => setActiveTab('alerts')}
-          style={{ fontWeight: activeTab === 'alerts' ? 'bold' : 'normal' }}
+          className={activeTab === 'alerts' ? 'phy-tab-btn-active' : ''}
         >
           Alerts ({alerts.length})
         </button>
         {selectedPatientId && (
           <button 
             onClick={() => setActiveTab('trends')}
-            style={{ fontWeight: activeTab === 'trends' ? 'bold' : 'normal' }}
+            className={activeTab === 'trends' ? 'phy-tab-btn-active' : ''}
           >
             Patient Trends
           </button>
@@ -117,7 +118,7 @@ export default function DoctorDashboard() {
       {activeCallRoom ? (
         <VideoCallRoom room={activeCallRoom} onLeave={() => setActiveCallRoom(null)} />
       ) : (
-        <div style={{ border: '1px solid #ccc', padding: '20px' }}>
+        <WindowCard title="Doctor Workspace">
           {activeTab === 'patients' && (
             <PatientList onSelectPatient={handleSelectPatientForTrends} onStartCall={handleStartCall} />
           )}
@@ -152,7 +153,7 @@ export default function DoctorDashboard() {
           {activeTab === 'trends' && selectedPatientId && (
             <PatientTrends patientId={selectedPatientId} />
           )}
-        </div>
+        </WindowCard>
       )}
     </div>
   );

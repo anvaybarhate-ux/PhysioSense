@@ -14,6 +14,7 @@ import ResearchRecording from './portals/research/ResearchRecording.jsx';
 import VideoEvalMode from './portals/research/VideoEvalMode.jsx';
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 import { API_BASE_URL } from './config/api.js';
+import physioLogo from './assets/physiosense-logo.svg';
 
 const LandingHero = lazy(() => import('./portals/landing/LandingHero.jsx'));
 
@@ -63,37 +64,56 @@ function AppContent() {
       );
     }
     return (
-      <div>
-        <h1>PhysioSense</h1>
-        <AuthPortal
-          initialMode={authView?.mode || 'login'}
-          initialRole={authView?.role || 'patient'}
-          onBackToHome={() => setAuthView(null)}
-        />
-      </div>
+      <AuthPortal
+        initialMode={authView?.mode || 'login'}
+        initialRole={authView?.role || 'patient'}
+        onBackToHome={() => setAuthView(null)}
+      />
     );
   }
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px', background: '#eee' }}>
-        <h1>PhysioSense Portal ({user.role})</h1>
-        <div>
+      <header className="phy-portal-header">
+        <div className="phy-portal-brand">
+          <span className="phy-portal-brand-tile" aria-hidden="true">
+            <img src={physioLogo} alt="" />
+          </span>
+          <h1 style={{ margin: 0, fontSize: '20px' }}>PhysioSense ({user.role})</h1>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
           <NotificationBell />
           {(user.researcher || user.role === 'admin') && (
-            <button type="button" onClick={() => setResearchMode(!researchMode)} style={{ marginRight: '15px' }}>
+            <button
+              type="button"
+              className={researchMode ? 'phy-tab-btn-active' : ''}
+              onClick={() => setResearchMode(!researchMode)}
+            >
               {researchMode ? 'Exit Research Mode' : 'Research Recording'}
             </button>
           )}
-          <span style={{ marginRight: '15px' }}>Logged in as: {user.name}</span>
-          <button onClick={logout}>Log Out</button>
+          <span style={{ color: 'var(--phy-muted)', fontSize: '14px' }}>Logged in as: {user.name}</span>
+          <button type="button" onClick={logout}>Log Out</button>
         </div>
-      </div>
+      </header>
+      <main className="phy-portal-shell">
       {researchMode && (user.researcher || user.role === 'admin') ? (
         <div>
-          <div style={{ padding: '10px', borderBottom: '1px solid #ddd' }}>
-            <button type="button" onClick={() => setResearchTab('recording')}>Research Recording Mode</button>{' '}
-            <button type="button" onClick={() => setResearchTab('video_eval')}>Video File Evaluation Mode</button>
+          <div className="phy-tab-bar" style={{ marginBottom: '16px', borderRadius: '12px' }}>
+            <button
+              type="button"
+              className={researchTab === 'recording' ? 'phy-tab-btn-active' : ''}
+              onClick={() => setResearchTab('recording')}
+            >
+              Research Recording Mode
+            </button>
+            <button
+              type="button"
+              className={researchTab === 'video_eval' ? 'phy-tab-btn-active' : ''}
+              onClick={() => setResearchTab('video_eval')}
+            >
+              Video File Evaluation Mode
+            </button>
           </div>
           {researchTab === 'recording' ? <ResearchRecording /> : <VideoEvalMode />}
         </div>
@@ -109,19 +129,19 @@ function AppContent() {
         ) : (
           <div>
             {activeCallRoom && (
-              <div style={{ padding: '10px', background: '#e0f2fe', borderBottom: '1px solid #93c5fd' }}>
+              <div style={{ padding: '12px 16px', background: 'var(--phy-tint)', border: '1px solid rgba(46,125,91,0.3)', borderRadius: '12px', marginBottom: '12px' }}>
                 <strong>Incoming video call from Dr. {activeCallRoom.doctor_id?.name || 'Doctor'}</strong>{' '}
-                <button type="button" onClick={() => setJoinedCallRoom(activeCallRoom)}>
+                <button type="button" className="phy-tab-btn-active" onClick={() => setJoinedCallRoom(activeCallRoom)}>
                   Join Video Call
                 </button>
               </div>
             )}
-            <div style={{ padding: '10px' }}>
-              <button onClick={() => setPatientTab('camera')}>Workout Camera</button>{' '}
-              <button onClick={() => setPatientTab('progress')}>My Progress</button>{' '}
-              <button onClick={() => setPatientTab('self_guided')}>Self-Guided</button>{' '}
-              <button onClick={() => setPatientTab('personal')}>Submit Personal Exercise</button>{' '}
-              <button onClick={() => setPatientTab('caregivers')}>Caregivers</button>
+            <div className="phy-tab-bar" style={{ marginBottom: '16px', borderRadius: '12px' }}>
+              <button type="button" className={patientTab === 'camera' ? 'phy-tab-btn-active' : ''} onClick={() => setPatientTab('camera')}>Workout Camera</button>
+              <button type="button" className={patientTab === 'progress' ? 'phy-tab-btn-active' : ''} onClick={() => setPatientTab('progress')}>My Progress</button>
+              <button type="button" className={patientTab === 'self_guided' ? 'phy-tab-btn-active' : ''} onClick={() => setPatientTab('self_guided')}>Self-Guided</button>
+              <button type="button" className={patientTab === 'personal' ? 'phy-tab-btn-active' : ''} onClick={() => setPatientTab('personal')}>Submit Personal Exercise</button>
+              <button type="button" className={patientTab === 'caregivers' ? 'phy-tab-btn-active' : ''} onClick={() => setPatientTab('caregivers')}>Caregivers</button>
             </div>
             {patientTab === 'camera' ? (
               <CameraView />
@@ -157,6 +177,7 @@ function AppContent() {
           <p>Dashboard UI not built yet.</p>
         </div>
       )}
+      </main>
     </div>
   );
 }

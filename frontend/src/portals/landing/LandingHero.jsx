@@ -20,6 +20,8 @@ import peepSitWoman from '../../reference/peeps/sitting-woman.svg';
 import peepSitCulture from '../../reference/peeps/woman-sitting-in-japanese-culture.svg';
 import physioLogo from '../../assets/physiosense-logo.svg';
 import { motion, useMotionValue, useSpring, useTransform } from 'motion/react';
+import ExploreButton from '../../components/ui/ExploreButton';
+import WindowCard from '../../components/ui/WindowCard';
 
 const NAV_SPRING = { mass: 0.1, stiffness: 160, damping: 14 };
 const NAV_ITEMS = [
@@ -1046,16 +1048,7 @@ export default function LandingHero({
             PhysioSense watches your exercise form through your webcam, counts reps and coaches you in real time. Your video never leaves your device; your doctor sees only the numbers.
           </p>
           <div className="ctas">
-            <motion.button
-              type="button"
-              className="btn pri"
-              onClick={onStartSession}
-              whileHover={{ scale: 1.06, y: -2.5 }}
-              whileTap={{ scale: 0.97 }}
-              transition={NAV_SPRING}
-            >
-              Start a session
-            </motion.button>
+            <ExploreButton onClick={onStartSession}>Start a session</ExploreButton>
             <motion.button
               type="button"
               className="btn"
@@ -1102,22 +1095,22 @@ export default function LandingHero({
       </div>
 
       <section className="sections" aria-label="Platform overview">
-        <article className="sec-card" id="how-it-works">
+        <WindowCard id="how-it-works" title="01 · On-Device CV">
           <h2>How it works</h2>
           <p>On-device pose landmarks track joint angles, count repetitions, and give real-time voice and visual cues.</p>
-        </article>
-        <article className="sec-card" id="for-patients">
+        </WindowCard>
+        <WindowCard id="for-patients" title="02 · Home Practice">
           <h2>For patients</h2>
           <p>Follow your prescribed plan at home, calibrate to your comfortable range, and track streaks and pain logs.</p>
-        </article>
-        <article className="sec-card" id="for-doctors">
+        </WindowCard>
+        <WindowCard id="for-doctors" title="03 · Clinical Review">
           <h2>For doctors</h2>
           <p>Review adherence, ROM trends, and explainable form breakdowns across sessions, or join 1-on-1 video calls.</p>
-        </article>
-        <article className="sec-card" id="privacy">
+        </WindowCard>
+        <WindowCard id="privacy" title="04 · Zero Video Upload">
           <h2>Privacy</h2>
           <p>Webcam frames are processed locally in your browser. Only derived joint angles, rep counts, and scores are saved.</p>
-        </article>
+        </WindowCard>
       </section>
     </div>
   );

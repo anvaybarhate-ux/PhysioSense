@@ -42,16 +42,46 @@
 
 ## 📍 Current Status (always keep this block up to date — overwrite this section only)
 
-- **Current Phase:** Phase 7 / Feature Branch `feat/landing-page` (Monochrome Line-Art Crowd Hero Restyle)
-- **Last worked on:** Restyled `proceduralFigures.js` and `LandingHero.jsx` to match the dense monochrome line-art crowd target (12+ hairstyles, glasses, facial hair, 4 monochrome/warm skin tones, 4 top styles, waist-up articulated arms/torso/head + seated figures on left/right edges, 26 figures across 4 depth-blurred greyscale-to-crisp rows on desktop, 9 figures across 2 rows on `<768px` mobile, measured `ctasBottom + 28px` beacon placement, 2-line `.lead` width, 16px viewport-clamped collision-free bubbles, hardwareConcurrency/FPS auto-reduction), and updated `backend/tests/landing.test.js` (69/69 backend tests passing, `vite build` clean). Note: Chrome DevTools browser screenshot verification was blocked by missing `DevToolsActivePort`.
-- **Next up:** Enable Chrome remote debugging (`chrome://inspect/#remote-debugging`) to capture `1440x900` & `390x844` visual verification screenshots, then merge `feat/landing-page` into `main`.
-- **Blocking issues:** Chrome DevTools MCP could not connect (`DevToolsActivePort` ENOENT).
+- **Current Phase:** Phase 7 / Feature Branch `feat/landing-page` (Site-Wide Cream/Sage Theme & Uiverse UI Components)
+- **Last worked on:** Applied the landing page cream/sage theme (`#f6f4ee`, `#183024`, `#2e7d5b`) and self-hosted `Inter` + `Source Serif 4` fonts site-wide via `frontend/src/styles/theme.css` and `frontend/src/main.jsx`; integrated 3 Uiverse.io components (`ExploreButton.jsx`, `WindowCard.jsx`, and floating-label `AuthPortal.jsx`) with scoped CSS and MIT credits; updated `App.jsx`, `LandingHero.jsx`, and `DoctorDashboard.jsx` to use them. Verified `vite build` (1151 modules, `LandingHero-*.js` isolated) and `backend` `npm test` (69/69 passing).
+- **Next up:** Merge `feat/landing-page` into `main` when ready.
+- **Blocking issues:** None.
 - **Tracked Follow-up:** Resolved: Doctor-facing "Pending Personal Exercises" approval view is now implemented in `DoctorDashboard.jsx` / `PendingPersonalExercises.jsx`.
 - **Note:** A styled hero component (`PhysioSenseHero.jsx`) and a cream/sage Bolt hero prototype already exist but are intentionally NOT wired into the app yet — they're parked for Phase 7
 
 ---
 
 ## Log (newest entries at the top)
+
+### [2026-12-07] — Site-Wide Cream/Sage Theme, Fonts & Uiverse UI Components (`feat/landing-page`)
+**Phase:** Phase 7 / UI Polish (`feat/landing-page`)
+**Done by:** Antigravity
+
+**What changed:**
+- Added `frontend/src/styles/theme.css` defining global design tokens (`--phy-bg: #f6f4ee`, `--phy-ink: #183024`, `--phy-accent: #2e7d5b`, `--phy-tint: #e5f0ea`), `Inter` body typography, `Source Serif 4` headings (`h1, h2`), and `.phy-portal-header`, `.phy-portal-brand-tile`, `.phy-portal-shell`, `.phy-tab-bar`, `.phy-tab-btn-active` styles.
+- Updated `frontend/src/main.jsx` to import `@fontsource/inter/*`, `@fontsource/source-serif-4/*`, and `./styles/theme.css` globally while preserving `LandingHero` lazy-chunk isolation.
+- Added Uiverse.io components adapted to JSX + scoped CSS + PhysioSense theme with MIT credit headers:
+  - `frontend/src/components/ui/ExploreButton.jsx` (Creatlydev `silly-cat-86`, scoped `.phy-explore-btn`, dual diagonal arrow SVG swap).
+  - `frontend/src/components/ui/WindowCard.jsx` (emmanuelh-dev `nervous-starfish-19`, scoped `.phy-window-card`, 3-dot window header + content body).
+  - Rewrote `frontend/src/portals/AuthPortal.jsx` (Spacious74 `selfish-dragon-64`, scoped `.phy-auth-*`, floating-label inputs and sage-teal gradient submit button, preserving `initialMode`, `initialRole`, `onBackToHome`, and all 4 roles).
+- Wired `ExploreButton` & `WindowCard` into `LandingHero.jsx`, `.phy-portal-header` & `.phy-portal-shell` into `App.jsx`, and `WindowCard` + `.phy-tab-bar` into `DoctorDashboard.jsx`.
+
+**Files touched:**
+- `frontend/src/styles/theme.css` (new)
+- `frontend/src/components/ui/ExploreButton.jsx` (new)
+- `frontend/src/components/ui/WindowCard.jsx` (new)
+- `frontend/src/portals/AuthPortal.jsx`
+- `frontend/src/main.jsx`
+- `frontend/src/App.jsx`
+- `frontend/src/portals/landing/LandingHero.jsx`
+- `frontend/src/portals/doctor/DoctorDashboard.jsx`
+
+**Verification:**
+- `cd frontend && npm run build` succeeded (`vite v5.4.21`, 1151 modules, `LandingHero-*.js` isolated).
+- `cd backend && npm test` passed **69/69** tests across **36** suites.
+
+**Next steps:**
+- Merge `feat/landing-page` into `main` when ready.
 
 ### [2026-12-07] — Monochrome Crowd Restyle (`feat/landing-page`)
 - **Restyled `frontend/src/portals/landing/proceduralFigures.js` & `LandingHero.jsx`:**
