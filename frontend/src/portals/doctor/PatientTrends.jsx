@@ -113,9 +113,30 @@ export default function PatientTrends({ patientId }) {
   ]);
   const hasMixedAngleSpaces = angleSpacesUsed.size > 1;
 
+  const handleDownloadReport = async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/doctor/patients/${patientId}/report.pdf`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) throw new Error('Failed to download report');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `physiosense-report-${patientId}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
   return (
     <div>
       <h3>Patient Trends</h3>
+      <button type="button" onClick={handleDownloadReport} style={{ marginBottom: '12px' }}>
+        Download PDF Report
+      </button>
 
       {hasMixedAngleSpaces && (
         <div style={{ color: 'orange', border: '1px solid orange', padding: '10px', marginBottom: '12px' }}>

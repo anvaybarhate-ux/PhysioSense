@@ -608,6 +608,24 @@ export default function CameraView({ selfGuidedExercise = null } = {}) {
     }
   };
 
+  const handleDownloadMyReport = async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/patient/report.pdf`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) throw new Error('Failed to download report');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'physiosense-my-report.pdf';
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
   if (noPlanMsg) {
     return (
       <div style={{ padding: '20px' }}>
@@ -687,6 +705,8 @@ export default function CameraView({ selfGuidedExercise = null } = {}) {
         </select>
         {' '}
         <button type="button" onClick={runModelBenchmark}>Benchmark (100 frames)</button>
+        {' '}
+        <button type="button" onClick={handleDownloadMyReport}>Download My Report (PDF)</button>
       </div>
 
       <p style={{ fontSize: '0.85em', color: '#555' }}>

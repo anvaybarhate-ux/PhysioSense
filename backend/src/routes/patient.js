@@ -10,6 +10,7 @@ const AuditLog = require('../db/AuditLog');
 const { computeBaselineMetrics } = require('../utils/baseline');
 const { computeEffectiveInjuryLimits } = require('../config/injuryProfiles');
 const { evaluateAndAwardBadges } = require('../utils/gamification');
+const { buildPatientReportPdf } = require('../reporting/pdfReport');
 const { authenticate, requireRole } = require('../auth/middleware');
 
 router.use(authenticate, requireRole(['patient']));
@@ -196,6 +197,47 @@ router.patch('/caregivers/:linkId/revoke', async (req, res) => {
   } catch (error) {
     console.error('Revoke caregiver error:', error);
     res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to revoke caregiver link' } });
+  }
+});
+
+// GET /api/patient/report.pdf
+router.get('/report.pdf', async (req, res) => {
+  try {
+    const [patient, activePlan] = await Promise.all([
+      User.findById(req.user.id).select('name email').lean(),
+      Plan.findOne({ patient_id: req.user.id, active: true })
+        .populate('doctor_id', 'name email')
+        .populate('items.exercise_id', 'name')
+        .lean()
+    ]);
+
+    const sessionFilter = {
+      patient_id: req.user.id,
+      synthetic: { $ne: true },
+      self_guided: { $ne: true }
+    };
+    if (activePlan?._id) {
+      sessionFilter.plan_id = activePlan._id;
+    }
+
+    const sessions = await Session.find(sessionFilter)
+      .populate('exercise_id', 'name')
+      .sort({ createdAt: 1 })
+      .lean();
+
+    const pdfBuffer = await buildPatientReportPdf({
+      patient,
+      doctor: activePlan?.doctor_id || null,
+      plan: activePlan,
+      sessions
+    });
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'attachment; filename="physiosense-my-report.pdf"');
+    res.send(pdfBuffer);
+  } catch (error) {
+    console.error('Patient PDF report error:', error);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to generate PDF report' } });
   }
 });
 
