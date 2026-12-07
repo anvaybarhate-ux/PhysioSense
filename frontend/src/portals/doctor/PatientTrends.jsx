@@ -7,6 +7,7 @@ export default function PatientTrends({ patientId }) {
   
   const [activePlan, setActivePlan] = useState(null);
   const [sessions, setSessions] = useState([]);
+  const [selfGuidedSessions, setSelfGuidedSessions] = useState([]);
   const [approvedBaselines, setApprovedBaselines] = useState([]);
   const [includeLowConfidence, setIncludeLowConfidence] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -24,6 +25,7 @@ export default function PatientTrends({ patientId }) {
         
         setActivePlan(data.activePlan);
         setSessions(data.sessions);
+        setSelfGuidedSessions(data.selfGuidedSessions || []);
         setApprovedBaselines(data.approvedBaselines || []);
       } catch (err) {
         setError(err.message);
@@ -246,6 +248,34 @@ export default function PatientTrends({ patientId }) {
             ))}
           </tbody>
         </table>
+      )}
+
+      {selfGuidedSessions.length > 0 && (
+        <div style={{ marginTop: '20px' }}>
+          <h4>Self-Guided History (excluded from adherence)</h4>
+          <table style={{ width: '100%', textAlign: 'left', borderCollapse: 'collapse' }}>
+            <thead>
+              <tr style={{ borderBottom: '2px solid #ccc' }}>
+                <th>Date</th>
+                <th>Exercise</th>
+                <th>Reps</th>
+                <th>Form Score</th>
+                <th>Pain (0-10)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {selfGuidedSessions.map(s => (
+                <tr key={s._id} style={{ borderBottom: '1px solid #eee' }}>
+                  <td>{new Date(s.createdAt).toLocaleDateString()}</td>
+                  <td>{s.exercise_id?.name || 'Unknown'}</td>
+                  <td>{s.reps_completed}</td>
+                  <td>{s.form_score}%</td>
+                  <td>{s.pain_rating}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );

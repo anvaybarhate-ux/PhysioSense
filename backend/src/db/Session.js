@@ -14,6 +14,7 @@ const SessionSchema = new mongoose.Schema({
   confidence: { type: Number, min: 0, max: 1, default: null },
   stability: { type: Number, min: 0, max: 1, default: null },
   low_confidence: { type: Boolean, default: false },
+  self_guided: { type: Boolean, default: false },
   assessment_breakdown: { type: mongoose.Schema.Types.Mixed, default: null },
   landmark_summary: { type: mongoose.Schema.Types.Mixed, default: [] },
   createdAt: { type: Date, default: Date.now }

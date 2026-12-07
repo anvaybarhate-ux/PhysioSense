@@ -57,6 +57,7 @@ export default function AuthPortal() {
               <option value="patient">Patient</option>
               <option value="doctor">Doctor</option>
               <option value="caregiver">Caregiver</option>
+              <option value="public">Public (Self-Guided)</option>
             </select>
           </>
         )}

@@ -1,21 +1,66 @@
 const express = require('express');
 const router = express.Router();
 const Session = require('../db/Session');
+const Exercise = require('../db/Exercise');
 const { validateAssessmentBreakdown } = require('../utils/validateBreakdown');
 const { VALID_INJURY_PROFILES } = require('../config/injuryProfiles');
 const { evaluateAndAwardBadges } = require('../utils/gamification');
 const { authenticate, requireRole, verifyPatientPlanOwnership, verifyExerciseInPlan } = require('../auth/middleware');
 
-router.post('/', authenticate, requireRole(['patient']), verifyPatientPlanOwnership, verifyExerciseInPlan, async (req, res) => {
+const runPlanMiddlewareIfNeeded = (req, res, next) => {
+  if (req.body?.self_guided === true) {
+    if (req.body.plan_id !== undefined && req.body.plan_id !== null) {
+      return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Self-guided sessions must have plan_id null' } });
+    }
+    return next();
+  }
+  if (req.user.role === 'public') {
+    return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Public users can only submit self-guided sessions' } });
+  }
+  return verifyPatientPlanOwnership(req, res, (err) => {
+    if (err) return next(err);
+    return verifyExerciseInPlan(req, res, next);
+  });
+};
+
+// GET /api/sessions/self-guided
+router.get('/self-guided', authenticate, requireRole(['patient', 'public']), async (req, res) => {
   try {
-    let { plan_id, exercise_id, reps_completed, form_score, breakdown_score, pain_rating, threshold_mode, angle_space, injury_profile, confidence, stability, low_confidence, assessment_breakdown, landmark_summary } = req.body;
+    const sessions = await Session.find({ patient_id: req.user.id, self_guided: true })
+      .populate('exercise_id', 'name body_part')
+      .sort({ createdAt: -1 });
+    res.json(sessions);
+  } catch (error) {
+    console.error('Fetch self-guided sessions error:', error);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to fetch self-guided sessions' } });
+  }
+});
+
+router.post('/', authenticate, requireRole(['patient', 'public']), runPlanMiddlewareIfNeeded, async (req, res) => {
+  try {
+    let { plan_id, exercise_id, reps_completed, form_score, breakdown_score, pain_rating, threshold_mode, angle_space, injury_profile, confidence, stability, low_confidence, self_guided, assessment_breakdown, landmark_summary } = req.body;
 
     // Validate required fields
     if (!exercise_id || typeof reps_completed !== 'number' || typeof form_score !== 'number' || typeof pain_rating !== 'number') {
       return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Missing or invalid fields' } });
     }
 
-    const mode = threshold_mode || 'fixed';
+    const isSelfGuided = self_guided === true;
+    if (isSelfGuided) {
+      const libEx = await Exercise.findOne({
+        _id: exercise_id,
+        source: 'library',
+        approved_by_admin: true,
+        status: 'approved'
+      });
+      if (!libEx) {
+        return res.status(400).json({
+          error: { code: 'BAD_REQUEST', message: 'Self-guided sessions require an approved library exercise' }
+        });
+      }
+    }
+
+    const mode = isSelfGuided ? 'fixed' : (threshold_mode || 'fixed');
     if (mode !== 'fixed' && mode !== 'adaptive') {
       return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'threshold_mode must be fixed or adaptive' } });
     }
@@ -62,7 +107,7 @@ router.post('/', authenticate, requireRole(['patient']), verifyPatientPlanOwners
 
     const session = new Session({
       patient_id: req.user.id,
-      plan_id: plan_id || null,
+      plan_id: isSelfGuided ? null : (plan_id || null),
       exercise_id,
       reps_completed,
       form_score,
@@ -74,6 +119,7 @@ router.post('/', authenticate, requireRole(['patient']), verifyPatientPlanOwners
       confidence: confidence ?? null,
       stability: stability ?? null,
       low_confidence: isLowConf,
+      self_guided: isSelfGuided,
       assessment_breakdown: assessment_breakdown || null,
       landmark_summary: landmark_summary || []
     });

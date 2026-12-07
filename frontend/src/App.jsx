@@ -3,6 +3,7 @@ import CameraView from './portals/patient/CameraView.jsx';
 import SubmitPersonalExercise from './portals/patient/SubmitPersonalExercise.jsx';
 import PatientProgress from './portals/patient/PatientProgress.jsx';
 import CaregiverInvite from './portals/patient/CaregiverInvite.jsx';
+import SelfGuidedPractice from './portals/patient/self-guided-practice/SelfGuidedPractice.jsx';
 import AuthPortal from './portals/AuthPortal.jsx';
 import DoctorDashboard from './portals/doctor/DoctorDashboard.jsx';
 import AdminDashboard from './portals/admin/AdminDashboard.jsx';
@@ -42,6 +43,7 @@ function AppContent() {
           <div style={{ padding: '10px' }}>
             <button onClick={() => setPatientTab('camera')}>Workout Camera</button>{' '}
             <button onClick={() => setPatientTab('progress')}>My Progress</button>{' '}
+            <button onClick={() => setPatientTab('self_guided')}>Self-Guided</button>{' '}
             <button onClick={() => setPatientTab('personal')}>Submit Personal Exercise</button>{' '}
             <button onClick={() => setPatientTab('caregivers')}>Caregivers</button>
           </div>
@@ -49,6 +51,8 @@ function AppContent() {
             <CameraView />
           ) : patientTab === 'progress' ? (
             <PatientProgress />
+          ) : patientTab === 'self_guided' ? (
+            <SelfGuidedPractice />
           ) : patientTab === 'personal' ? (
             <SubmitPersonalExercise />
           ) : (
@@ -68,6 +72,8 @@ function AppContent() {
         <AdminDashboard />
       ) : user.role === 'caregiver' ? (
         <CaregiverDashboard />
+      ) : user.role === 'public' ? (
+        <SelfGuidedPractice />
       ) : (
         <div style={{ padding: '20px' }}>
           <h2>{user.role} Dashboard</h2>

@@ -31,7 +31,7 @@ const CONNECTIONS = [
   [0, 11], [0, 12]
 ];
 
-export default function CameraView() {
+export default function CameraView({ selfGuidedExercise = null } = {}) {
   const { token } = useAuth();
 
   const videoRef = useRef(null);
@@ -134,8 +134,15 @@ export default function CameraView() {
     angleSpaceRef.current = angleSpace;
   }, [angleSpace]);
 
-  // Fetch patient baseline status for the selected exercise
+  // Fetch patient baseline status for the selected exercise (skipped in self-guided mode)
   useEffect(() => {
+    if (selfGuidedExercise) {
+      setApprovedBaseline(null);
+      setThresholdMode('fixed');
+      setIsCalibration(false);
+      setBaselineStatusMsg('');
+      return;
+    }
     const loadBaselines = async () => {
       if (!token || !selectedExerciseId) return;
       try {
@@ -169,13 +176,20 @@ export default function CameraView() {
       }
     };
     loadBaselines();
-  }, [token, selectedExerciseId]);
+  }, [token, selectedExerciseId, selfGuidedExercise]);
 
   const [activePlan, setActivePlan] = useState(null);
   const [noPlanMsg, setNoPlanMsg] = useState(false);
 
-  // Load active plan on mount
+  // Load active plan on mount (or use selfGuidedExercise directly)
   useEffect(() => {
+    if (selfGuidedExercise) {
+      setActivePlan(null);
+      setNoPlanMsg(false);
+      setExercises([selfGuidedExercise]);
+      setSelectedExerciseId(selfGuidedExercise._id);
+      return;
+    }
     const loadPlan = async () => {
       try {
         const res = await fetch(`${API_BASE_URL}/api/patient/plan`, {
@@ -209,8 +223,8 @@ export default function CameraView() {
         console.error("Failed to fetch plan", e);
       }
     };
-    if (token) loadPlan();
-  }, [token]);
+    if (token || selfGuidedExercise) loadPlan();
+  }, [token, selfGuidedExercise]);
 
   useEffect(() => {
     let poseLandmarker;
@@ -557,13 +571,14 @@ export default function CameraView() {
     const summary = trackerRef.current.getSummary();
 
     const payload = {
-      plan_id: activePlan?._id || null,
+      plan_id: selfGuidedExercise ? null : (activePlan?._id || null),
       exercise_id: selectedExerciseId,
+      self_guided: Boolean(selfGuidedExercise),
       reps_completed: summary.reps,
       form_score: summary.formScore,
       breakdown_score: summary.breakdownScore,
       pain_rating: painValue,
-      threshold_mode: summary.assessmentBreakdown.mode_used,
+      threshold_mode: selfGuidedExercise ? 'fixed' : summary.assessmentBreakdown.mode_used,
       angle_space: angleSpace,
       injury_profile: selectedExRef.current?.injury_profile || 'none',
       confidence: summary.confidenceMetrics?.confidence ?? null,
@@ -609,31 +624,37 @@ export default function CameraView() {
       <h2>Live Pose Detection & Tracking</h2>
 
       <div style={{ marginBottom: '20px' }}>
-        <strong>Select Exercise: </strong>
-        <select value={selectedExerciseId} onChange={e => setSelectedExerciseId(e.target.value)}>
-          {exercises.map(ex => (
-            <option key={ex._id} value={ex._id}>{ex.name}</option>
-          ))}
-        </select>
-        {' '}
-        <strong>Threshold Mode: </strong>
-        <select value={thresholdMode} onChange={e => setThresholdMode(e.target.value)}>
-          <option value="fixed">Fixed (Clinical Envelope)</option>
-          <option value="adaptive" disabled={!approvedBaseline}>
-            Adaptive {approvedBaseline ? '(Approved Baseline)' : '(Needs Approved Baseline)'}
-          </option>
-        </select>
-        {' '}
-        {!isCalibration && selectedExerciseId && (
-          <button
-            type="button"
-            onClick={() => {
-              setIsCalibration(true);
-              setCalibrationStatus('');
-            }}
-          >
-            Recalibrate
-          </button>
+        {selfGuidedExercise ? (
+          <strong>Self-Guided Exercise: {selfGuidedExercise.name}</strong>
+        ) : (
+          <>
+            <strong>Select Exercise: </strong>
+            <select value={selectedExerciseId} onChange={e => setSelectedExerciseId(e.target.value)}>
+              {exercises.map(ex => (
+                <option key={ex._id} value={ex._id}>{ex.name}</option>
+              ))}
+            </select>
+            {' '}
+            <strong>Threshold Mode: </strong>
+            <select value={thresholdMode} onChange={e => setThresholdMode(e.target.value)}>
+              <option value="fixed">Fixed (Clinical Envelope)</option>
+              <option value="adaptive" disabled={!approvedBaseline}>
+                Adaptive {approvedBaseline ? '(Approved Baseline)' : '(Needs Approved Baseline)'}
+              </option>
+            </select>
+            {' '}
+            {!isCalibration && selectedExerciseId && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsCalibration(true);
+                  setCalibrationStatus('');
+                }}
+              >
+                Recalibrate
+              </button>
+            )}
+          </>
         )}
         {' '}
         <button
