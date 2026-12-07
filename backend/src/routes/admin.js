@@ -4,6 +4,7 @@ const User = require('../db/User');
 const Exercise = require('../db/Exercise');
 const Session = require('../db/Session');
 const AuditLog = require('../db/AuditLog');
+const { runMissedSessionReminders } = require('../scheduling/reminders');
 const { authenticate, requireRole } = require('../auth/middleware');
 
 // Apply admin auth middleware to all routes in this file
@@ -141,6 +142,22 @@ router.get('/audit-logs', async (req, res) => {
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to fetch audit logs' } });
+  }
+});
+
+// POST /api/admin/run-reminders
+// Manual trigger for testing missed-session reminders without waiting a day
+router.post('/run-reminders', async (req, res) => {
+  try {
+    const now = req.body?.now ? new Date(req.body.now) : new Date();
+    if (Number.isNaN(now.getTime())) {
+      return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Invalid now date' } });
+    }
+    const result = await runMissedSessionReminders({ now });
+    res.json(result);
+  } catch (error) {
+    console.error('Run reminders error:', error);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to run reminders' } });
   }
 });
 

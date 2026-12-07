@@ -8,6 +8,7 @@ import AuthPortal from './portals/AuthPortal.jsx';
 import DoctorDashboard from './portals/doctor/DoctorDashboard.jsx';
 import AdminDashboard from './portals/admin/AdminDashboard.jsx';
 import CaregiverDashboard from './portals/caregiver/CaregiverDashboard.jsx';
+import NotificationBell from './components/NotificationBell.jsx';
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 
 function AppContent() {
@@ -28,6 +29,7 @@ function AppContent() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px', background: '#eee' }}>
         <h1>PhysioSense Portal ({user.role})</h1>
         <div>
+          <NotificationBell />
           <span style={{ marginRight: '15px' }}>Logged in as: {user.name}</span>
           <button onClick={logout}>Log Out</button>
         </div>
