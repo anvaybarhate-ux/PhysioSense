@@ -10,7 +10,9 @@ import {
   calculateAngle,
   calculateAngle3D,
   checkFrameUsability,
+  classifyConfidenceLevel,
   computeEffectiveSafeRange,
+  computeFrameTripletConfidence,
   createRepTracker,
   getFailedCriterionMessages
 } from '../../cv-engine/repEngine';
@@ -84,6 +86,7 @@ export default function CameraView() {
   const repsRef = useRef(0);
   const trackerRef = useRef(null);
   const statusTextRef = useRef(null);
+  const confidenceTextRef = useRef(null);
   const isCalibrationRef = useRef(false);
   const calibrationSubmittedRef = useRef(false);
 
@@ -337,8 +340,19 @@ export default function CameraView() {
               const [idxA, idxB, idxC] = cfg.landmark_triplet.map(Number);
 
               const framing = checkFrameUsability(smoothed, cfg);
+              const frameConfidence = computeFrameTripletConfidence(results.landmarks[0], cfg.landmark_triplet);
               let jointAngle = null;
+              let rawAngle = null;
               let secondaryAngle = null;
+
+              const use3D = angleSpaceRef.current === '3d' && smoothedWorld;
+              const rawSrc = use3D ? results.worldLandmarks[0] : results.landmarks[0];
+              const src = use3D ? smoothedWorld : smoothed;
+              const angleFn = use3D ? calculateAngle3D : calculateAngle;
+
+              if (rawSrc && rawSrc[idxA] && rawSrc[idxB] && rawSrc[idxC]) {
+                rawAngle = angleFn(rawSrc[idxA], rawSrc[idxB], rawSrc[idxC]);
+              }
 
               if (!framing.usable) {
                 setFramingWarning(`Move back, keep your ${framing.missingJoints.join(', ')} in frame`);
@@ -368,10 +382,6 @@ export default function CameraView() {
                   }
                 }
 
-                const use3D = angleSpaceRef.current === '3d' && smoothedWorld;
-                const src = use3D ? smoothedWorld : smoothed;
-                const angleFn = use3D ? calculateAngle3D : calculateAngle;
-
                 jointAngle = angleFn(src[idxA], src[idxB], src[idxC]);
                 if (cfg.secondary_check?.landmark_triplet?.length === 3) {
                   const [sA, sB, sC] = cfg.secondary_check.landmark_triplet.map(Number);
@@ -379,8 +389,19 @@ export default function CameraView() {
                 }
               }
 
+              if (confidenceTextRef.current) {
+                const jitterDeg = rawAngle !== null && jointAngle !== null ? Math.abs(rawAngle - jointAngle) : 0;
+                const confInfo = classifyConfidenceLevel(frameConfidence, jitterDeg);
+                confidenceTextRef.current.innerText = `Tracking: ${confInfo.level} — ${confInfo.tip}`;
+                confidenceTextRef.current.style.color =
+                  confInfo.level === 'Good' ? 'green' : confInfo.level === 'Fair' ? 'orange' : 'red';
+              }
+
               if (isReadyRef.current) {
-                const frameRes = tracker.processFrame(jointAngle, nowMs, secondaryAngle);
+                const frameRes = tracker.processFrame(jointAngle, nowMs, secondaryAngle, {
+                  frameConfidence,
+                  rawAngle
+                });
                 jointSafeRef.current = frameRes.jointSafe;
 
                 if (!isCalibrationRef.current && !frameRes.jointSafe && jointAngle !== null) {
@@ -545,6 +566,9 @@ export default function CameraView() {
       threshold_mode: summary.assessmentBreakdown.mode_used,
       angle_space: angleSpace,
       injury_profile: selectedExRef.current?.injury_profile || 'none',
+      confidence: summary.confidenceMetrics?.confidence ?? null,
+      stability: summary.confidenceMetrics?.stability ?? null,
+      low_confidence: summary.confidenceMetrics?.low_confidence ?? false,
       assessment_breakdown: summary.assessmentBreakdown,
       landmark_summary: summary.landmarkSummary
     };
@@ -697,6 +721,7 @@ export default function CameraView() {
             {reps} / {isCalibration ? CALIBRATION_TARGET_REPS : TARGET_REPS}
           </h1>
           <div style={{ fontSize: '18px', fontWeight: 'bold' }} ref={statusTextRef}>Form: Waiting...</div>
+          <div style={{ fontSize: '14px', marginTop: '6px' }} ref={confidenceTextRef}>Tracking: Waiting...</div>
 
           {setComplete && (
             <div style={{ marginTop: '20px' }}>

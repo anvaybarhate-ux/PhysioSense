@@ -11,6 +11,9 @@ const SessionSchema = new mongoose.Schema({
   threshold_mode: { type: String, enum: ['fixed', 'adaptive'], default: 'fixed' },
   angle_space: { type: String, enum: ['2d', '3d'], default: '2d' },
   injury_profile: { type: String, default: 'none' },
+  confidence: { type: Number, min: 0, max: 1, default: null },
+  stability: { type: Number, min: 0, max: 1, default: null },
+  low_confidence: { type: Boolean, default: false },
   assessment_breakdown: { type: mongoose.Schema.Types.Mixed, default: null },
   landmark_summary: { type: mongoose.Schema.Types.Mixed, default: [] },
   createdAt: { type: Date, default: Date.now }
