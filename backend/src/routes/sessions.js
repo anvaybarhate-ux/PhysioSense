@@ -3,6 +3,7 @@ const router = express.Router();
 const Session = require('../db/Session');
 const { validateAssessmentBreakdown } = require('../utils/validateBreakdown');
 const { VALID_INJURY_PROFILES } = require('../config/injuryProfiles');
+const { evaluateAndAwardBadges } = require('../utils/gamification');
 const { authenticate, verifyPatientPlanOwnership, verifyExerciseInPlan } = require('../auth/middleware');
 
 router.post('/', authenticate, verifyPatientPlanOwnership, verifyExerciseInPlan, async (req, res) => {
@@ -78,7 +79,14 @@ router.post('/', authenticate, verifyPatientPlanOwnership, verifyExerciseInPlan,
     });
 
     await session.save();
-    res.status(201).json(session);
+    const progress = await evaluateAndAwardBadges({
+      patientId: req.user.id,
+      timeZone: req.body.time_zone || 'UTC'
+    });
+    res.status(201).json({
+      ...session.toObject(),
+      newly_awarded_badges: progress.newly_awarded
+    });
   } catch (error) {
     console.error('Session save error:', error);
     res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to save session' } });

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import CameraView from './portals/patient/CameraView.jsx';
 import SubmitPersonalExercise from './portals/patient/SubmitPersonalExercise.jsx';
+import PatientProgress from './portals/patient/PatientProgress.jsx';
 import AuthPortal from './portals/AuthPortal.jsx';
 import DoctorDashboard from './portals/doctor/DoctorDashboard.jsx';
 import AdminDashboard from './portals/admin/AdminDashboard.jsx';
@@ -38,9 +39,16 @@ function AppContent() {
         <div>
           <div style={{ padding: '10px' }}>
             <button onClick={() => setPatientTab('camera')}>Workout Camera</button>{' '}
+            <button onClick={() => setPatientTab('progress')}>My Progress</button>{' '}
             <button onClick={() => setPatientTab('personal')}>Submit Personal Exercise</button>
           </div>
-          {patientTab === 'camera' ? <CameraView /> : <SubmitPersonalExercise />}
+          {patientTab === 'camera' ? (
+            <CameraView />
+          ) : patientTab === 'progress' ? (
+            <PatientProgress />
+          ) : (
+            <SubmitPersonalExercise />
+          )}
         </div>
       ) : user.role === 'doctor' ? (
         user.is_verified ? <DoctorDashboard /> : (

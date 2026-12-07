@@ -569,6 +569,7 @@ export default function CameraView() {
       confidence: summary.confidenceMetrics?.confidence ?? null,
       stability: summary.confidenceMetrics?.stability ?? null,
       low_confidence: summary.confidenceMetrics?.low_confidence ?? false,
+      time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
       assessment_breakdown: summary.assessmentBreakdown,
       landmark_summary: summary.landmarkSummary
     };

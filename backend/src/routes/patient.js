@@ -6,6 +6,7 @@ const Session = require('../db/Session');
 const PatientBaseline = require('../db/PatientBaseline');
 const { computeBaselineMetrics } = require('../utils/baseline');
 const { computeEffectiveInjuryLimits } = require('../config/injuryProfiles');
+const { evaluateAndAwardBadges } = require('../utils/gamification');
 const { authenticate, requireRole } = require('../auth/middleware');
 
 router.use(authenticate, requireRole(['patient']));
@@ -89,6 +90,27 @@ router.post('/baselines', async (req, res) => {
   } catch (error) {
     console.error('Save patient baseline error:', error);
     res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to save baseline' } });
+  }
+});
+
+// GET /api/patient/progress
+router.get('/progress', async (req, res) => {
+  try {
+    const timeZone = typeof req.query.tz === 'string' && req.query.tz.trim() ? req.query.tz.trim() : 'UTC';
+    const progress = await evaluateAndAwardBadges({
+      patientId: req.user.id,
+      timeZone
+    });
+    res.json({
+      current_streak: progress.current_streak,
+      longest_streak: progress.longest_streak,
+      total_sessions: progress.total_sessions,
+      badges: progress.badges,
+      next_badge_hint: progress.next_badge_hint
+    });
+  } catch (error) {
+    console.error('Fetch patient progress error:', error);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to fetch progress' } });
   }
 });
 
