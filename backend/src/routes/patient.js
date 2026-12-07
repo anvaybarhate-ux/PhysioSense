@@ -4,6 +4,9 @@ const Plan = require('../db/Plan');
 const Exercise = require('../db/Exercise');
 const Session = require('../db/Session');
 const PatientBaseline = require('../db/PatientBaseline');
+const User = require('../db/User');
+const CaregiverLink = require('../db/CaregiverLink');
+const AuditLog = require('../db/AuditLog');
 const { computeBaselineMetrics } = require('../utils/baseline');
 const { computeEffectiveInjuryLimits } = require('../config/injuryProfiles');
 const { evaluateAndAwardBadges } = require('../utils/gamification');
@@ -111,6 +114,88 @@ router.get('/progress', async (req, res) => {
   } catch (error) {
     console.error('Fetch patient progress error:', error);
     res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to fetch progress' } });
+  }
+});
+
+// GET /api/patient/caregivers
+router.get('/caregivers', async (req, res) => {
+  try {
+    const links = await CaregiverLink.find({ patient_id: req.user.id })
+      .populate('caregiver_id', 'name email')
+      .sort({ created_at: -1 });
+    res.json(links);
+  } catch (error) {
+    console.error('Fetch caregivers error:', error);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to fetch caregiver links' } });
+  }
+});
+
+// POST /api/patient/caregivers/invite
+router.post('/caregivers/invite', async (req, res) => {
+  try {
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    if (!email || !email.includes('@')) {
+      return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Valid caregiver email is required' } });
+    }
+
+    const existing = await CaregiverLink.findOne({
+      patient_id: req.user.id,
+      invited_email: email,
+      status: { $in: ['pending', 'approved'] }
+    });
+    if (existing) {
+      return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'An active or pending invitation already exists for this email' } });
+    }
+
+    const caregiverUser = await User.findOne({ email, role: 'caregiver' });
+    const link = new CaregiverLink({
+      patient_id: req.user.id,
+      caregiver_id: caregiverUser ? caregiverUser._id : null,
+      invited_email: email,
+      invited_by: req.user.id,
+      status: 'pending'
+    });
+    await link.save();
+
+    await AuditLog.create({
+      actor_id: req.user.id,
+      action: 'INVITE_CAREGIVER',
+      target_type: 'CaregiverLink',
+      target_id: link._id
+    });
+
+    res.status(201).json(link);
+  } catch (error) {
+    console.error('Invite caregiver error:', error);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to invite caregiver' } });
+  }
+});
+
+// PATCH /api/patient/caregivers/:linkId/revoke
+router.patch('/caregivers/:linkId/revoke', async (req, res) => {
+  try {
+    const link = await CaregiverLink.findById(req.params.linkId);
+    if (!link) {
+      return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Caregiver link not found' } });
+    }
+    if (link.patient_id.toString() !== req.user.id) {
+      return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Not authorized to revoke this link' } });
+    }
+
+    link.status = 'revoked';
+    await link.save();
+
+    await AuditLog.create({
+      actor_id: req.user.id,
+      action: 'REVOKE_CAREGIVER',
+      target_type: 'CaregiverLink',
+      target_id: link._id
+    });
+
+    res.json(link);
+  } catch (error) {
+    console.error('Revoke caregiver error:', error);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to revoke caregiver link' } });
   }
 });
 
