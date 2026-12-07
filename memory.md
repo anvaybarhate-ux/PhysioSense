@@ -42,16 +42,23 @@
 
 ## 📍 Current Status (always keep this block up to date — overwrite this section only)
 
-- **Current Phase:** Phase 7 / Feature Branch `feat/landing-page` (Privacy-First Procedural Physiotherapy Landing Hero)
-- **Last worked on:** Created `frontend/src/portals/landing/proceduralFigures.js` and `frontend/src/portals/landing/LandingHero.jsx` (self-hosted `@fontsource/inter` & `@fontsource/source-serif-4`, `.phy-hero` scoped CSS, 14/5 procedural FK figures looping 6 exercises including seated and cane users, `motion` spring pop-ins + canvas angle-packet arcs, `IntersectionObserver` & `visibilitychange` pausing, `prefers-reduced-motion` support, `React.lazy` at `/` in `App.jsx`), and `backend/tests/landing.test.js` (69/69 tests passing, `LandingHero` isolated into its own Vite chunk).
-- **Next up:** Review `feat/landing-page` and merge into `main`, or continue Phase 7 Tailwind styling.
-- **Blocking issues:** None currently
+- **Current Phase:** Phase 7 / Feature Branch `feat/landing-page` (Monochrome Line-Art Crowd Hero Restyle)
+- **Last worked on:** Restyled `proceduralFigures.js` and `LandingHero.jsx` to match the dense monochrome line-art crowd target (12+ hairstyles, glasses, facial hair, 4 monochrome/warm skin tones, 4 top styles, waist-up articulated arms/torso/head + seated figures on left/right edges, 26 figures across 4 depth-blurred greyscale-to-crisp rows on desktop, 9 figures across 2 rows on `<768px` mobile, measured `ctasBottom + 28px` beacon placement, 2-line `.lead` width, 16px viewport-clamped collision-free bubbles, hardwareConcurrency/FPS auto-reduction), and updated `backend/tests/landing.test.js` (69/69 backend tests passing, `vite build` clean). Note: Chrome DevTools browser screenshot verification was blocked by missing `DevToolsActivePort`.
+- **Next up:** Enable Chrome remote debugging (`chrome://inspect/#remote-debugging`) to capture `1440x900` & `390x844` visual verification screenshots, then merge `feat/landing-page` into `main`.
+- **Blocking issues:** Chrome DevTools MCP could not connect (`DevToolsActivePort` ENOENT).
 - **Tracked Follow-up:** Resolved: Doctor-facing "Pending Personal Exercises" approval view is now implemented in `DoctorDashboard.jsx` / `PendingPersonalExercises.jsx`.
 - **Note:** A styled hero component (`PhysioSenseHero.jsx`) and a cream/sage Bolt hero prototype already exist but are intentionally NOT wired into the app yet — they're parked for Phase 7
 
 ---
 
 ## Log (newest entries at the top)
+
+### [2026-12-07] — Monochrome Crowd Restyle (`feat/landing-page`)
+- **Restyled `frontend/src/portals/landing/proceduralFigures.js` & `LandingHero.jsx`:**
+  - Replaced flat colored figures with hand-drawn monochrome line-art (`#1b1c1a` 2.4px outlines, `#ffffff`/`#f3f3f0` fills, solid black hair/stripes, expressive faces, 12 hairstyles, glasses, beard/moustache, 4 skin tones, 4 top styles, waist-up articulated upper bodies + seated edge figures on chairs).
+  - Scaled desktop crowd to 4 overlapping rows (26 figures, ~76px front-row heads at 1440px, cropped at bottom edge, greyscale/blur depth, sage glow + pose-overlay on locked figure; auto-reduces if `hardwareConcurrency <= 4` or FPS < 40). Mobile (`<768px`) shows 2 rows / 9 figures, no canvas arcs, 1 static bubble pair.
+  - Fixed layout collisions: beacon positioned dynamically at measured `ctasBottom + 28px`, `.lead` max-width 620px (2 lines), bubbles clamped within 16px viewport margins and below compose pill.
+- **Verification:** `frontend` `vite build` clean (`LandingHero-*.js` isolated chunk); `backend` `npm test` **69/69** passed (`landing.test.js` verifies `<= 1500` SVG nodes). Browser screenshot check blocked by missing Chrome `DevToolsActivePort`.
 
 ### [2026-12-07] — Privacy-First Procedural Landing Hero (`feat/landing-page`)
 - **Added `frontend/src/portals/landing/proceduralFigures.js` & `LandingHero.jsx`:**

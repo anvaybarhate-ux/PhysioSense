@@ -7,43 +7,30 @@ const { pathToFileURL } = require('node:url');
 const FRONTEND_ROOT = path.resolve(__dirname, '../../frontend');
 
 describe('LandingHero privacy, procedural figures, and lazy-chunk isolation', () => {
-  it('proceduralFigures computes valid FK skeletons for all 6 exercises without camera or external assets', async () => {
+  it('proceduralFigures builds monochrome line-art skeletons for all 7 exercises within SVG node budget', async () => {
     const procUrl = pathToFileURL(
       path.join(FRONTEND_ROOT, 'src/portals/landing/proceduralFigures.js')
     ).href;
     const {
-      EXERCISE_TYPES,
+      ALL_EXERCISES,
       createFigureProfile,
-      computeSkeletonPose,
-      buildFigureSvgMarkup
+      buildPersonSvgMarkup
     } = await import(procUrl);
 
-    assert.deepEqual(EXERCISE_TYPES, [
-      'bicep_curl',
-      'squat',
-      'shoulder_abduction',
-      'seated_knee_extension',
-      'standing_hip_flexion',
-      'heel_raise_cane'
-    ]);
+    assert.equal(ALL_EXERCISES.length, 7);
 
-    for (let i = 0; i < EXERCISE_TYPES.length; i++) {
-      const profile = createFigureProfile(i, i / 5);
-      const pose = computeSkeletonPose(profile, 1.25);
-      assert.ok(Number.isFinite(pose.headCenter.x));
-      assert.ok(Number.isFinite(pose.rWrist.y));
-      assert.ok(Number.isFinite(pose.rAnkle.y));
-      const markup = buildFigureSvgMarkup(profile);
+    // Check 26 desktop figures stay well under 1500 total SVG nodes
+    let totalNodes = 0;
+    for (let i = 0; i < 26; i++) {
+      const seated = i === 14 || i === 19;
+      const profile = createFigureProfile(i, Math.floor(i / 7), 4, seated);
+      const markup = buildPersonSvgMarkup(profile, i === 15);
       assert.ok(markup.includes('<svg'));
-      assert.ok(markup.includes('pose-overlay'));
-      if (profile.exercise === 'seated_knee_extension') {
-        assert.ok(pose.seated);
-      }
-      if (profile.exercise === 'heel_raise_cane') {
-        assert.ok(pose.hasCane);
-        assert.ok(markup.includes('class="cane"'));
-      }
+      assert.ok(markup.includes('#1b1c1a'));
+      const tagMatches = markup.match(/<(line|circle|ellipse|path|rect|g)\b/g) || [];
+      totalNodes += tagMatches.length;
     }
+    assert.ok(totalNodes <= 1500, `Expected <= 1500 SVG nodes for 26 figures, got ${totalNodes}`);
   });
 
   it('LandingHero.jsx never requests camera access, makes no third-party requests, and does not import reference file', () => {

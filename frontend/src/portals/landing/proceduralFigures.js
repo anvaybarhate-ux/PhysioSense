@@ -1,297 +1,351 @@
 /**
- * Procedural SVG figure renderer using forward kinematics (head, torso, upper arms,
- * forearms, thighs, shins) for 6 physiotherapy exercises looped in place.
- * Pure JS (no external assets, no photos).
+ * Hand-drawn monochrome line-art procedural figure library (pure JS/SVG, no external assets).
+ * Includes 12+ hairstyles, glasses, facial hair, 4+ monochrome/warm skin tones, 4 top styles,
+ * waist-up articulated upper bodies + full-body seated figures on chairs, and 7 desynchronised
+ * physiotherapy exercises driven by sine waves around joint pivots.
  */
 
-export const EXERCISE_TYPES = [
-  'bicep_curl',
-  'squat',
+export const STANDING_EXERCISES = [
   'shoulder_abduction',
-  'seated_knee_extension',
-  'standing_hip_flexion',
-  'heel_raise_cane'
+  'bicep_curl',
+  'overhead_reach',
+  'shoulder_rolls',
+  'neck_tilt',
+  'trunk_side_bend'
 ];
 
-const SKIN_TONES = ['#e8be9e', '#d6a17c', '#b97d56', '#8c583a', '#f0cfb6'];
-const SHIRT_COLORS = ['#3b7a5d', '#4f8f72', '#2d5c46', '#6da38a', '#557d6a', '#7aa892'];
-const PANTS_COLORS = ['#22382d', '#2d473a', '#354f43', '#1d3026'];
-const HAIR_COLORS = ['#2a231e', '#594233', '#8b684c', '#b7b3ab', '#1e1b18'];
+export const ALL_EXERCISES = [...STANDING_EXERCISES, 'seated_knee_extension'];
 
-export function createFigureProfile(index, depth) {
-  const heightScale = 0.88 + ((index * 37) % 24) / 100; // 0.88..1.11
-  const buildScale = 0.86 + ((index * 53) % 28) / 100;  // 0.86..1.13
-  const exercise = EXERCISE_TYPES[index % EXERCISE_TYPES.length];
+const HAIRSTYLES = [
+  'bald',
+  'short_crop',
+  'curly',
+  'afro',
+  'long_straight',
+  'bun',
+  'ponytail',
+  'cap',
+  'headscarf',
+  'parted',
+  'buzz',
+  'wavy_bob'
+];
+
+const GLASSES = ['none', 'none', 'round', 'square', 'none'];
+const FACIAL_HAIR = ['none', 'none', 'moustache', 'beard', 'goatee', 'none'];
+const TOP_STYLES = ['plain', 'striped', 'hoodie', 'collar'];
+// 4+ subtle monochrome/warm-paper skin tones
+const SKIN_TONES = ['#ffffff', '#f6f3ed', '#ede8df', '#e3ddd2'];
+const TOP_FILLS = ['#ffffff', '#f3f3f0', '#e7e7e3', '#dcdcd7'];
+
+const INK = '#1b1c1a';
+
+export function createFigureProfile(index, rowIndex, totalRows, seated = false) {
+  const hairStyle = HAIRSTYLES[index % HAIRSTYLES.length];
+  const glasses = GLASSES[(index * 3 + rowIndex) % GLASSES.length];
+  const facialHair =
+    hairStyle === 'headscarf' || hairStyle === 'bun' || hairStyle === 'ponytail' || hairStyle === 'long_straight'
+      ? 'none'
+      : FACIAL_HAIR[(index * 5 + rowIndex) % FACIAL_HAIR.length];
+  const topStyle = TOP_STYLES[(index * 7 + rowIndex) % TOP_STYLES.length];
+  const skin = SKIN_TONES[index % SKIN_TONES.length];
+  const topFill = TOP_FILLS[(index + rowIndex) % TOP_FILLS.length];
+  const exercise = seated
+    ? 'seated_knee_extension'
+    : STANDING_EXERCISES[(index + rowIndex * 2) % STANDING_EXERCISES.length];
+
+  const depth = totalRows > 1 ? rowIndex / (totalRows - 1) : 1; // 0 = farthest, 1 = front
+
   return {
     index,
-    exercise,
+    rowIndex,
     depth,
-    heightScale,
-    buildScale,
-    skin: SKIN_TONES[index % SKIN_TONES.length],
-    shirt: SHIRT_COLORS[(index * 2) % SHIRT_COLORS.length],
-    pants: PANTS_COLORS[(index * 3) % PANTS_COLORS.length],
-    hair: HAIR_COLORS[(index * 5) % HAIR_COLORS.length],
-    phaseOffset: (index * 1.17) % (Math.PI * 2),
-    freq: 1.55 + ((index % 4) * 0.2)
-  };
-}
-
-function fk(origin, length, degFromDown) {
-  const rad = (degFromDown * Math.PI) / 180;
-  return {
-    x: origin.x + length * Math.sin(rad),
-    y: origin.y + length * Math.cos(rad)
-  };
-}
-
-/**
- * Computes joint positions in a 120x160 SVG coordinate space for a given exercise & phase.
- */
-export function computeSkeletonPose(profile, timeSec) {
-  const s = Math.sin(timeSec * profile.freq + profile.phaseOffset);
-  const wave01 = (s + 1) * 0.5; // 0..1 smooth cycle
-
-  const bw = profile.buildScale;
-  const hs = profile.heightScale;
-
-  // Base joint lengths
-  const torsoLen = 36 * hs;
-  const upperArmLen = 20 * hs;
-  const forearmLen = 18 * hs;
-  const thighLen = 24 * hs;
-  const shinLen = 24 * hs;
-
-  let hipCenter = { x: 60, y: 88 };
-  let torsoLeanDeg = 0; // 0 = upright (upwards is negative y)
-  let lUpperArmDeg = -14;
-  let lForearmDeg = -12;
-  let rUpperArmDeg = 14;
-  let rForearmDeg = 12;
-  let lThighDeg = -7;
-  let lShinDeg = -4;
-  let rThighDeg = 7;
-  let rShinDeg = 4;
-  let seated = false;
-  let hasCane = false;
-
-  switch (profile.exercise) {
-    case 'bicep_curl': {
-      // Right forearm curls up from 15 deg to -125 deg
-      rUpperArmDeg = 10;
-      rForearmDeg = 14 - wave01 * 130;
-      lUpperArmDeg = -12;
-      lForearmDeg = -10;
-      break;
-    }
-    case 'squat': {
-      const drop = wave01 * 16 * hs;
-      hipCenter = { x: 60, y: 88 + drop };
-      torsoLeanDeg = wave01 * 18;
-      lThighDeg = -12 - wave01 * 48;
-      lShinDeg = -4 + wave01 * 18;
-      rThighDeg = 12 + wave01 * 48;
-      rShinDeg = 4 - wave01 * 18;
-      lUpperArmDeg = -20 - wave01 * 55;
-      lForearmDeg = -25 - wave01 * 55;
-      rUpperArmDeg = 20 + wave01 * 55;
-      rForearmDeg = 25 + wave01 * 55;
-      break;
-    }
-    case 'shoulder_abduction': {
-      const raise = wave01 * 125;
-      lUpperArmDeg = -14 - raise;
-      lForearmDeg = -12 - raise * 0.95;
-      rUpperArmDeg = 14 + raise;
-      rForearmDeg = 12 + raise * 0.95;
-      break;
-    }
-    case 'seated_knee_extension': {
-      seated = true;
-      hipCenter = { x: 54, y: 94 };
-      lThighDeg = 82;
-      lShinDeg = 8;
-      rThighDeg = 85;
-      rShinDeg = 6 + wave01 * 76; // extends knee forward
-      lUpperArmDeg = 16;
-      lForearmDeg = 35;
-      rUpperArmDeg = 22;
-      rForearmDeg = 42;
-      break;
-    }
-    case 'standing_hip_flexion': {
-      const lift = wave01 * 72;
-      rThighDeg = 8 + lift;
-      rShinDeg = 5 + lift * 0.35;
-      lUpperArmDeg = -18;
-      rUpperArmDeg = 22;
-      break;
-    }
-    case 'heel_raise_cane': {
-      hasCane = true;
-      const rise = wave01 * 7 * hs;
-      hipCenter = { x: 60, y: 88 - rise };
-      lUpperArmDeg = -18;
-      lForearmDeg = -12; // holds cane
-      rUpperArmDeg = 14;
-      rForearmDeg = 12;
-      break;
-    }
-  }
-
-  const torsoRad = (torsoLeanDeg * Math.PI) / 180;
-  const shoulderCenter = {
-    x: hipCenter.x + torsoLen * Math.sin(torsoRad),
-    y: hipCenter.y - torsoLen * Math.cos(torsoRad)
-  };
-  const headCenter = {
-    x: shoulderCenter.x + 12 * Math.sin(torsoRad * 0.6),
-    y: shoulderCenter.y - 14 * hs
-  };
-
-  const shoulderHalf = 11 * bw;
-  const hipHalf = 7 * bw;
-
-  const lShoulder = { x: shoulderCenter.x - shoulderHalf, y: shoulderCenter.y + 2 };
-  const rShoulder = { x: shoulderCenter.x + shoulderHalf, y: shoulderCenter.y + 2 };
-  const lElbow = fk(lShoulder, upperArmLen, lUpperArmDeg);
-  const lWrist = fk(lElbow, forearmLen, lForearmDeg);
-  const rElbow = fk(rShoulder, upperArmLen, rUpperArmDeg);
-  const rWrist = fk(rElbow, forearmLen, rForearmDeg);
-
-  const lHip = { x: hipCenter.x - hipHalf, y: hipCenter.y };
-  const rHip = { x: hipCenter.x + hipHalf, y: hipCenter.y };
-  const lKnee = fk(lHip, thighLen, lThighDeg);
-  const lAnkle = fk(lKnee, shinLen, lShinDeg);
-  const rKnee = fk(rHip, thighLen, rThighDeg);
-  const rAnkle = fk(rKnee, shinLen, rShinDeg);
-
-  return {
-    headCenter,
-    shoulderCenter,
-    hipCenter,
-    lShoulder,
-    rShoulder,
-    lElbow,
-    rElbow,
-    lWrist,
-    rWrist,
-    lHip,
-    rHip,
-    lKnee,
-    rKnee,
-    lAnkle,
-    rAnkle,
     seated,
-    hasCane,
-    torsoWidth: 18 * bw,
-    limbWidth: 6.2 * bw
+    exercise,
+    hairStyle,
+    glasses,
+    facialHair,
+    topStyle,
+    skin,
+    topFill,
+    buildScale: 0.9 + ((index * 19) % 20) / 100, // 0.90..1.09
+    phaseOffset: (index * 1.37 + rowIndex * 0.9) % (Math.PI * 2),
+    freq: 1.45 + ((index % 5) * 0.16),
+    dir: index % 2 === 0 ? 1 : -1
   };
+}
+
+function buildHairMarkup(style) {
+  switch (style) {
+    case 'bald':
+      return `<path d="M84 42 Q90 38 96 42" fill="none" stroke="${INK}" stroke-width="1.6" stroke-linecap="round"/>`;
+    case 'short_crop':
+      return `<path d="M71 54 C70 36 80 28 91 28 C103 28 111 37 110 53 C106 43 99 40 90 40 C81 40 75 44 71 54 Z" fill="${INK}"/>`;
+    case 'curly':
+      return `<path d="M68 56 C63 46 68 35 76 32 C80 25 90 23 98 27 C107 26 115 34 113 44 C117 50 113 57 109 58 C106 46 99 41 90 41 C80 41 73 47 68 56 Z" fill="${INK}"/>`;
+    case 'afro':
+      return `<circle cx="90" cy="46" r="27" fill="${INK}"/>`;
+    case 'long_straight':
+      return `<path d="M68 52 C68 32 78 26 90 26 C103 26 112 33 112 52 L115 92 L105 92 L106 54 C101 44 96 41 90 41 C83 41 78 45 74 54 L75 92 L65 92 Z" fill="${INK}"/>`;
+    case 'bun':
+      return `<circle cx="90" cy="23" r="9" fill="${INK}"/><path d="M71 52 C71 35 79 29 90 29 C101 29 109 35 109 52 C104 43 97 40 90 40 C83 40 76 43 71 52 Z" fill="${INK}"/>`;
+    case 'ponytail':
+      return `<path d="M108 38 C122 38 124 58 117 76 C113 67 111 54 107 47 Z" fill="${INK}"/><path d="M71 53 C71 35 79 29 90 29 C101 29 109 35 109 53 C104 43 97 40 90 40 C83 40 76 43 71 53 Z" fill="${INK}"/>`;
+    case 'cap':
+      return `<path d="M70 48 C70 33 80 27 91 27 C102 27 110 34 110 47 L123 49 L110 51 L70 48 Z" fill="${INK}"/>`;
+    case 'headscarf':
+      return `<path d="M67 56 C67 32 78 25 90 25 C103 25 113 33 113 56 L116 90 Q90 97 64 90 Z" fill="#e6e6e2" stroke="${INK}" stroke-width="2.3"/>`;
+    case 'parted':
+      return `<path d="M71 54 C70 35 80 27 92 27 C104 27 111 36 110 53 C105 42 97 38 86 41 C79 43 74 48 71 54 Z" fill="${INK}"/>`;
+    case 'buzz':
+      return `<path d="M72 51 C72 36 80 30 90 30 C100 30 108 36 108 51 C104 43 97 40 90 40 C83 40 76 43 72 51 Z" fill="#3b3c39"/>`;
+    case 'wavy_bob':
+    default:
+      return `<path d="M67 54 C67 33 78 27 90 27 C103 27 113 34 113 54 Q116 72 109 78 L106 53 C101 43 96 40 90 40 C83 40 78 44 74 53 L71 78 Q64 72 67 54 Z" fill="${INK}"/>`;
+  }
+}
+
+function buildFaceMarkup(profile) {
+  const eyes = `
+    <circle cx="83" cy="54" r="1.9" fill="${INK}"/>
+    <circle cx="97" cy="54" r="1.9" fill="${INK}"/>
+    <path d="M79 49 Q83 47 86 49" fill="none" stroke="${INK}" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M94 49 Q97 47 101 49" fill="none" stroke="${INK}" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M90 54 L89 60 L92 61" fill="none" stroke="${INK}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M85 66 Q90 69 95 66" fill="none" stroke="${INK}" stroke-width="1.8" stroke-linecap="round"/>
+  `;
+
+  let glassesMarkup = '';
+  if (profile.glasses === 'round') {
+    glassesMarkup = `
+      <circle cx="83" cy="54" r="5.5" fill="none" stroke="${INK}" stroke-width="1.7"/>
+      <circle cx="97" cy="54" r="5.5" fill="none" stroke="${INK}" stroke-width="1.7"/>
+      <line x1="88.5" y1="54" x2="91.5" y2="54" stroke="${INK}" stroke-width="1.7"/>
+    `;
+  } else if (profile.glasses === 'square') {
+    glassesMarkup = `
+      <rect x="77" y="49" width="11" height="9" rx="2" fill="none" stroke="${INK}" stroke-width="1.7"/>
+      <rect x="92" y="49" width="11" height="9" rx="2" fill="none" stroke="${INK}" stroke-width="1.7"/>
+      <line x1="88" y1="53" x2="92" y2="53" stroke="${INK}" stroke-width="1.7"/>
+    `;
+  }
+
+  let facialMarkup = '';
+  if (profile.facialHair === 'moustache') {
+    facialMarkup = `<path d="M84 63 Q90 61 96 63 Q93 65 90 64 Q87 65 84 63 Z" fill="${INK}"/>`;
+  } else if (profile.facialHair === 'beard') {
+    facialMarkup = `<path d="M73 59 C73 72 81 78 90 78 C99 78 107 72 107 59 C104 67 98 70 90 70 C82 70 76 67 73 59 Z" fill="${INK}"/>`;
+  } else if (profile.facialHair === 'goatee') {
+    facialMarkup = `<path d="M85 70 Q90 77 95 70 Z" fill="${INK}"/>`;
+  }
+
+  return `${eyes}${glassesMarkup}${facialMarkup}`;
+}
+
+function buildTopPatternMarkup(profile, torsoFill) {
+  if (profile.topStyle === 'striped') {
+    return `
+      <path d="M56 102 C56 90 68 85 90 85 C112 85 124 90 124 102 L127 195 L53 195 Z" fill="${torsoFill}" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/>
+      <g stroke="${INK}" stroke-width="3.2">
+        <line x1="57" y1="106" x2="123" y2="106"/>
+        <line x1="56" y1="118" x2="124" y2="118"/>
+        <line x1="55" y1="130" x2="125" y2="130"/>
+        <line x1="55" y1="142" x2="125" y2="142"/>
+        <line x1="54" y1="154" x2="126" y2="154"/>
+        <line x1="54" y1="166" x2="126" y2="166"/>
+      </g>
+    `;
+  }
+  if (profile.topStyle === 'hoodie') {
+    return `
+      <path d="M56 102 C56 90 68 85 90 85 C112 85 124 90 124 102 L127 195 L53 195 Z" fill="${torsoFill}" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/>
+      <path d="M74 87 Q90 98 106 87" fill="none" stroke="${INK}" stroke-width="2.2"/>
+      <line x1="84" y1="93" x2="84" y2="116" stroke="${INK}" stroke-width="1.8" stroke-linecap="round"/>
+      <line x1="96" y1="93" x2="96" y2="116" stroke="${INK}" stroke-width="1.8" stroke-linecap="round"/>
+    `;
+  }
+  if (profile.topStyle === 'collar') {
+    return `
+      <path d="M56 102 C56 90 68 85 90 85 C112 85 124 90 124 102 L127 195 L53 195 Z" fill="${torsoFill}" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/>
+      <path d="M78 86 L90 101 L102 86" fill="none" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/>
+      <line x1="90" y1="101" x2="90" y2="165" stroke="${INK}" stroke-width="1.8"/>
+    `;
+  }
+  return `
+    <path d="M56 102 C56 90 68 85 90 85 C112 85 124 90 124 102 L127 195 L53 195 Z" fill="${torsoFill}" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/>
+    <path d="M79 86 Q90 95 101 86" fill="none" stroke="${INK}" stroke-width="2.2"/>
+  `;
 }
 
 /**
- * Updates an SVG element's procedural pose and optional locked-on pose-overlay dots/lines.
+ * Generates one self-contained SVG string per person (waist-up or seated full-body).
  */
-export function renderPoseIntoSvg(svgEl, profile, timeSec, isLocked) {
-  if (!svgEl) return;
-  const p = computeSkeletonPose(profile, timeSec);
+export function buildPersonSvgMarkup(profile, isLocked = false) {
+  const bw = profile.buildScale;
+  const torsoFill = isLocked ? '#e3f1ea' : profile.topFill;
 
-  const setLine = (sel, a, b) => {
-    const el = svgEl.querySelector(sel);
-    if (!el) return;
-    el.setAttribute('x1', a.x.toFixed(1));
-    el.setAttribute('y1', a.y.toFixed(1));
-    el.setAttribute('x2', b.x.toFixed(1));
-    el.setAttribute('y2', b.y.toFixed(1));
-  };
-
-  const setCircle = (sel, pt, r) => {
-    const el = svgEl.querySelector(sel);
-    if (!el) return;
-    el.setAttribute('cx', pt.x.toFixed(1));
-    el.setAttribute('cy', pt.y.toFixed(1));
-    if (r !== undefined) el.setAttribute('r', String(r));
-  };
-
-  setCircle('.head', p.headCenter, 10.5);
-  setCircle('.hair', { x: p.headCenter.x, y: p.headCenter.y - 3.2 }, 10.2);
-
-  setLine('.torso', p.shoulderCenter, p.hipCenter);
-  setLine('.l-uarm', p.lShoulder, p.lElbow);
-  setLine('.l-farm', p.lElbow, p.lWrist);
-  setLine('.r-uarm', p.rShoulder, p.rElbow);
-  setLine('.r-farm', p.rElbow, p.rWrist);
-  setLine('.l-thigh', p.lHip, p.lKnee);
-  setLine('.l-shin', p.lKnee, p.lAnkle);
-  setLine('.r-thigh', p.rHip, p.rKnee);
-  setLine('.r-shin', p.rKnee, p.rAnkle);
-
-  if (p.hasCane) {
-    setLine('.cane', p.lWrist, { x: p.lWrist.x - 4, y: 142 });
+  // Seated full-body figure (for left & right edges)
+  if (profile.seated) {
+    return `<svg viewBox="0 0 180 220" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <g stroke="${INK}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none">
+        <line x1="48" y1="90" x2="52" y2="148"/>
+        <line x1="52" y1="148" x2="104" y2="148"/>
+        <line x1="58" y1="148" x2="56" y2="205"/>
+        <line x1="98" y1="148" x2="100" y2="205"/>
+      </g>
+      <g class="legs">
+        <path d="M74 142 L106 142 L108 196" fill="none" stroke="${INK}" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M74 142 L106 142 L108 196" fill="none" stroke="#e4e4e0" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <g class="active-shin" transform="translate(106,142)">
+          <line x1="0" y1="0" x2="0" y2="52" stroke="${INK}" stroke-width="14" stroke-linecap="round"/>
+          <line x1="0" y1="0" x2="0" y2="52" stroke="#f0f0ec" stroke-width="9.5" stroke-linecap="round"/>
+        </g>
+      </g>
+      <g class="trunk" transform="translate(90,145)">
+        <g transform="translate(-90,-145) scale(${bw.toFixed(2)},1)" style="transform-origin:90px 120px">
+          ${buildTopPatternMarkup(profile, torsoFill)}
+          <rect x="83" y="72" width="14" height="16" rx="4" fill="${profile.skin}" stroke="${INK}" stroke-width="2.2"/>
+          <g class="head-grp" transform="translate(90,74)">
+            <g transform="translate(-90,-74)">
+              ${profile.hairStyle === 'headscarf' ? buildHairMarkup('headscarf') : ''}
+              <ellipse cx="90" cy="56" rx="18" ry="20" fill="${profile.skin}" stroke="${INK}" stroke-width="2.4"/>
+              ${profile.hairStyle !== 'headscarf' ? buildHairMarkup(profile.hairStyle) : ''}
+              ${buildFaceMarkup(profile)}
+            </g>
+          </g>
+          <g class="arm-r" transform="translate(115,96)">
+            <path d="M0 0 L8 28" fill="none" stroke="${INK}" stroke-width="12" stroke-linecap="round"/>
+            <path d="M0 0 L8 28" fill="none" stroke="${torsoFill}" stroke-width="7.5" stroke-linecap="round"/>
+            <g class="forearm-r" transform="translate(8,28)">
+              <line x1="0" y1="0" x2="18" y2="12" stroke="${INK}" stroke-width="10" stroke-linecap="round"/>
+              <line x1="0" y1="0" x2="18" y2="12" stroke="${profile.skin}" stroke-width="6" stroke-linecap="round"/>
+              <circle cx="19" cy="13" r="4.5" fill="${profile.skin}" stroke="${INK}" stroke-width="2"/>
+            </g>
+          </g>
+        </g>
+      </g>
+    </svg>`;
   }
 
-  const overlayGroup = svgEl.querySelector('.pose-overlay');
-  if (overlayGroup) {
-    overlayGroup.style.display = isLocked ? 'block' : 'none';
-    if (isLocked) {
-      setLine('.ov-arm-1', p.rShoulder, p.rElbow);
-      setLine('.ov-arm-2', p.rElbow, p.rWrist);
-      setLine('.ov-leg-1', p.rHip, p.rKnee);
-      setLine('.ov-leg-2', p.rKnee, p.rAnkle);
-      setCircle('.ov-d1', p.rShoulder, 2.5);
-      setCircle('.ov-d2', p.rElbow, 2.5);
-      setCircle('.ov-d3', p.rWrist, 2.5);
-      setCircle('.ov-d4', p.rHip, 2.5);
-      setCircle('.ov-d5', p.rKnee, 2.5);
-      setCircle('.ov-d6', p.rAnkle, 2.5);
-    }
-  }
-}
-
-export function buildFigureSvgMarkup(profile) {
-  const chairMarkup = profile.exercise === 'seated_knee_extension'
-    ? `<g stroke="#8e9b93" stroke-width="3.2" stroke-linecap="round" fill="none">
-         <line x1="34" y1="68" x2="36" y2="100" />
-         <line x1="36" y1="100" x2="68" y2="100" />
-         <line x1="40" y1="100" x2="38" y2="140" />
-         <line x1="64" y1="100" x2="66" y2="140" />
-       </g>`
-    : '';
-
-  const caneMarkup = profile.exercise === 'heel_raise_cane'
-    ? `<line class="cane" x1="36" y1="90" x2="32" y2="142" stroke="#6f5a47" stroke-width="3" stroke-linecap="round" />`
-    : '';
-
-  const limbWidth = 6.2 * (profile.buildScale || 1);
-  const torsoWidth = 18 * (profile.buildScale || 1);
-
-  return `<svg viewBox="0 0 120 160" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    ${chairMarkup}
-    ${caneMarkup}
-    <g stroke-linecap="round" stroke-linejoin="round" fill="none">
-      <line class="l-thigh" stroke="${profile.pants}" stroke-width="${(limbWidth * 1.15).toFixed(1)}" />
-      <line class="l-shin" stroke="${profile.pants}" stroke-width="${limbWidth.toFixed(1)}" />
-      <line class="r-thigh" stroke="${profile.pants}" stroke-width="${(limbWidth * 1.15).toFixed(1)}" />
-      <line class="r-shin" stroke="${profile.pants}" stroke-width="${limbWidth.toFixed(1)}" />
-      <line class="l-uarm" stroke="${profile.shirt}" stroke-width="${limbWidth.toFixed(1)}" />
-      <line class="l-farm" stroke="${profile.skin}" stroke-width="${(limbWidth * 0.85).toFixed(1)}" />
-      <line class="torso" stroke="${profile.shirt}" stroke-width="${torsoWidth.toFixed(1)}" />
-      <line class="r-uarm" stroke="${profile.shirt}" stroke-width="${limbWidth.toFixed(1)}" />
-      <line class="r-farm" stroke="${profile.skin}" stroke-width="${(limbWidth * 0.85).toFixed(1)}" />
-    </g>
-    <circle class="hair" fill="${profile.hair}" r="10.2" />
-    <circle class="head" fill="${profile.skin}" r="10.5" />
-    <g class="pose-overlay" style="display:none" stroke="#2e7d5b" stroke-width="1.6" fill="#ffffff">
-      <line class="ov-arm-1" />
-      <line class="ov-arm-2" />
-      <line class="ov-leg-1" />
-      <line class="ov-leg-2" />
-      <circle class="ov-d1" r="2.5" />
-      <circle class="ov-d2" r="2.5" />
-      <circle class="ov-d3" r="2.5" />
-      <circle class="ov-d4" r="2.5" />
-      <circle class="ov-d5" r="2.5" />
-      <circle class="ov-d6" r="2.5" />
+  // Waist-up articulated figure
+  return `<svg viewBox="0 0 180 220" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <g class="trunk" transform="translate(90,185)">
+      <g transform="translate(-90,-185)">
+        <g class="arm-l" transform="translate(59,98)">
+          <line x1="0" y1="0" x2="-10" y2="34" stroke="${INK}" stroke-width="13" stroke-linecap="round"/>
+          <line x1="0" y1="0" x2="-10" y2="34" stroke="${torsoFill}" stroke-width="8.2" stroke-linecap="round"/>
+          <g class="forearm-l" transform="translate(-10,34)">
+            <line x1="0" y1="0" x2="-4" y2="30" stroke="${INK}" stroke-width="11" stroke-linecap="round"/>
+            <line x1="0" y1="0" x2="-4" y2="30" stroke="${profile.skin}" stroke-width="6.6" stroke-linecap="round"/>
+            <circle cx="-4" cy="31" r="5" fill="${profile.skin}" stroke="${INK}" stroke-width="2.1"/>
+          </g>
+        </g>
+        <g class="arm-r" transform="translate(121,98)">
+          <line x1="0" y1="0" x2="10" y2="34" stroke="${INK}" stroke-width="13" stroke-linecap="round"/>
+          <line x1="0" y1="0" x2="10" y2="34" stroke="${torsoFill}" stroke-width="8.2" stroke-linecap="round"/>
+          <g class="forearm-r" transform="translate(10,34)">
+            <line x1="0" y1="0" x2="4" y2="30" stroke="${INK}" stroke-width="11" stroke-linecap="round"/>
+            <line x1="0" y1="0" x2="4" y2="30" stroke="${profile.skin}" stroke-width="6.6" stroke-linecap="round"/>
+            <circle cx="4" cy="31" r="5" fill="${profile.skin}" stroke="${INK}" stroke-width="2.1"/>
+          </g>
+        </g>
+        <g transform="scale(${bw.toFixed(2)},1)" style="transform-origin:90px 130px">
+          ${buildTopPatternMarkup(profile, torsoFill)}
+        </g>
+        <rect x="83" y="72" width="14" height="16" rx="4" fill="${profile.skin}" stroke="${INK}" stroke-width="2.2"/>
+        <g class="head-grp" transform="translate(90,74)">
+          <g transform="translate(-90,-74)">
+            ${profile.hairStyle === 'headscarf' ? buildHairMarkup('headscarf') : ''}
+            <ellipse cx="90" cy="56" rx="18" ry="20" fill="${profile.skin}" stroke="${INK}" stroke-width="2.4"/>
+            ${profile.hairStyle !== 'headscarf' ? buildHairMarkup(profile.hairStyle) : ''}
+            ${buildFaceMarkup(profile)}
+          </g>
+        </g>
+        <g class="pose-overlay" style="display:none" stroke="#2e7d5b" stroke-width="1.8" fill="#ffffff">
+          <line class="ov-sh" x1="59" y1="98" x2="121" y2="98"/>
+          <line class="ov-ra" x1="121" y1="98" x2="131" y2="132"/>
+          <line class="ov-la" x1="59" y1="98" x2="49" y2="132"/>
+          <circle cx="90" cy="56" r="2.8"/>
+          <circle cx="59" cy="98" r="2.8"/>
+          <circle cx="121" cy="98" r="2.8"/>
+        </g>
+      </g>
     </g>
   </svg>`;
+}
+
+/**
+ * Applies desynchronised sine-wave joint rotations around shoulder, elbow, neck, trunk, or knee pivots.
+ */
+export function animatePersonSvg(svgEl, profile, timeSec, isLocked) {
+  if (!svgEl) return;
+  const s = Math.sin(timeSec * profile.freq + profile.phaseOffset);
+  const wave01 = (s + 1) * 0.5;
+
+  const trunk = svgEl.querySelector('.trunk');
+  const headGrp = svgEl.querySelector('.head-grp');
+  const armL = svgEl.querySelector('.arm-l');
+  const forearmL = svgEl.querySelector('.forearm-l');
+  const armR = svgEl.querySelector('.arm-r');
+  const forearmR = svgEl.querySelector('.forearm-r');
+  const activeShin = svgEl.querySelector('.active-shin');
+  const overlay = svgEl.querySelector('.pose-overlay');
+
+  let trunkDeg = 0;
+  let headDeg = 0;
+  let lArmDeg = 0;
+  let lForearmDeg = 0;
+  let rArmDeg = 0;
+  let rForearmDeg = 0;
+  let shinDeg = 0;
+
+  switch (profile.exercise) {
+    case 'shoulder_abduction':
+      lArmDeg = wave01 * 68;
+      rArmDeg = -wave01 * 68;
+      lForearmDeg = wave01 * 12;
+      rForearmDeg = -wave01 * 12;
+      break;
+    case 'bicep_curl':
+      rArmDeg = -8;
+      rForearmDeg = -wave01 * 108;
+      lArmDeg = 6;
+      lForearmDeg = wave01 * 20;
+      break;
+    case 'overhead_reach':
+      lArmDeg = wave01 * 122;
+      rArmDeg = -wave01 * 122;
+      lForearmDeg = -wave01 * 16;
+      rForearmDeg = wave01 * 16;
+      break;
+    case 'shoulder_rolls':
+      lArmDeg = 8 + s * 10;
+      rArmDeg = -8 - s * 10;
+      trunkDeg = s * 2;
+      break;
+    case 'neck_tilt':
+      headDeg = s * 14;
+      break;
+    case 'trunk_side_bend':
+      trunkDeg = s * 11;
+      lArmDeg = s * 12;
+      rArmDeg = s * 12;
+      break;
+    case 'seated_knee_extension':
+      shinDeg = -wave01 * 76;
+      rForearmDeg = -wave01 * 18;
+      break;
+  }
+
+  if (trunk) trunk.setAttribute('transform', `translate(90,185) rotate(${trunkDeg.toFixed(1)})`);
+  if (profile.seated && trunk) {
+    trunk.setAttribute('transform', `translate(90,145) rotate(${trunkDeg.toFixed(1)})`);
+  }
+  if (headGrp) headGrp.setAttribute('transform', `translate(90,74) rotate(${headDeg.toFixed(1)})`);
+  if (armL) armL.setAttribute('transform', `translate(59,98) rotate(${lArmDeg.toFixed(1)})`);
+  if (forearmL) forearmL.setAttribute('transform', `translate(-10,34) rotate(${lForearmDeg.toFixed(1)})`);
+  if (armR) armR.setAttribute('transform', `translate(${profile.seated ? 115 : 121},${profile.seated ? 96 : 98}) rotate(${rArmDeg.toFixed(1)})`);
+  if (forearmR) forearmR.setAttribute('transform', `translate(${profile.seated ? 8 : 10},${profile.seated ? 28 : 34}) rotate(${rForearmDeg.toFixed(1)})`);
+  if (activeShin) activeShin.setAttribute('transform', `translate(106,142) rotate(${shinDeg.toFixed(1)})`);
+  if (overlay) overlay.style.display = isLocked ? 'block' : 'none';
 }

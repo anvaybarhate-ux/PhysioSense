@@ -8,9 +8,9 @@ import '@fontsource/source-serif-4/400.css';
 import '@fontsource/source-serif-4/400-italic.css';
 import '@fontsource/source-serif-4/600.css';
 import {
-  buildFigureSvgMarkup,
-  createFigureProfile,
-  renderPoseIntoSvg
+  animatePersonSvg,
+  buildPersonSvgMarkup,
+  createFigureProfile
 } from './proceduralFigures';
 
 const SAMPLE_SEQUENCES = [
@@ -96,8 +96,8 @@ const CSS = `
 @keyframes phy-d1{to{transform:translate(8%,-6%) scale(1.07)}}
 @keyframes phy-d2{to{transform:translate(-7%,-4%) scale(1.08)}}
 @keyframes phy-d3{to{transform:translate(-6%,5%) scale(1.05)}}
-.phy-hero .fx{position:absolute;z-index:3;left:0;top:0;width:100%;height:100%;pointer-events:none}
-.phy-hero .nav{position:relative;z-index:10;height:72px}
+.phy-hero .fx{position:absolute;z-index:4;left:0;top:0;width:100%;height:100%;pointer-events:none}
+.phy-hero .nav{position:relative;z-index:10;height:68px}
 .phy-hero .nav .in{
   max-width:1200px;height:100%;margin:0 auto;padding:0 24px;
   display:flex;align-items:center;justify-content:space-between;gap:16px;
@@ -118,7 +118,7 @@ const CSS = `
   display:inline-flex;align-items:center;justify-content:center;gap:8px;
   height:40px;padding:0 16px;border-radius:10px;
   border:1px solid rgba(24,48,36,.16);
-  background:rgba(255,255,255,.84);
+  background:rgba(255,255,255,.88);
   color:var(--ink);font-size:14.5px;font-weight:600;cursor:pointer;
   transition:background .2s,transform .25s ease,box-shadow .25s ease;
 }
@@ -131,7 +131,7 @@ const CSS = `
 }
 .phy-hero .btn.pri:hover{background:var(--route2);transform:translateY(-1px)}
 .phy-hero .hero-copy{
-  position:relative;z-index:6;max-width:920px;margin:18px auto 0;padding:0 24px;text-align:center;
+  position:relative;z-index:8;max-width:880px;margin:8px auto 0;padding:0 24px;text-align:center;
 }
 .phy-hero .kick{
   display:inline-flex;align-items:center;gap:10px;
@@ -142,10 +142,10 @@ const CSS = `
   box-shadow:0 0 0 4px rgba(var(--ac),.16);
 }
 .phy-hero h1{
-  margin:14px 0 0;
+  margin:10px 0 0;
   font-family:'Source Serif 4',ui-serif,Georgia,serif;
-  font-size:clamp(42px,6vw,78px);
-  line-height:1.06;letter-spacing:-.025em;font-weight:400;color:var(--ink);
+  font-size:clamp(40px,5.2vw,68px);
+  line-height:1.05;letter-spacing:-.025em;font-weight:400;color:var(--ink);
 }
 .phy-hero h1 .w{display:inline-block}
 .phy-hero h1 em{font-style:italic;color:var(--route)}
@@ -164,53 +164,55 @@ const CSS = `
   100%{transform:scaleX(1);opacity:0}
 }
 .phy-hero .lead{
-  max-width:740px;margin:18px auto 0;font-size:17.5px;line-height:1.58;color:var(--muted);
+  max-width:620px;margin:14px auto 0;font-size:16.5px;line-height:1.5;color:var(--muted);
 }
-.phy-hero .ctas{display:flex;justify-content:center;gap:10px;margin-top:22px;flex-wrap:wrap}
-.phy-hero .ctas .btn{height:46px;padding:0 22px;border-radius:12px;font-size:15.5px}
+.phy-hero .ctas{display:flex;justify-content:center;gap:10px;margin-top:18px;flex-wrap:wrap}
+.phy-hero .ctas .btn{height:44px;padding:0 20px;border-radius:12px;font-size:15px}
 .phy-hero .beacon{
-  position:absolute;z-index:5;left:50%;transform:translateX(-50%);
-  width:56px;height:56px;
+  position:absolute;z-index:7;left:50%;transform:translateX(-50%);
+  width:52px;height:52px;
 }
 .phy-hero .btile{
-  width:100%;height:100%;border-radius:16px;background:var(--route);
+  width:100%;height:100%;border-radius:15px;background:var(--route);
   display:grid;place-items:center;color:#fff;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 0 0 6px rgba(255,255,255,.65),0 0 0 7px rgba(var(--ac),.16),0 18px 34px -12px rgba(var(--ac),.75);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 0 0 5px rgba(255,255,255,.68),0 0 0 6px rgba(var(--ac),.18),0 16px 30px -12px rgba(var(--ac),.75);
 }
-.phy-hero .compose{position:absolute;z-index:5;left:50%;pointer-events:none}
+.phy-hero .compose{position:absolute;z-index:7;left:50%;pointer-events:none}
 .phy-hero .cen{position:absolute;left:0;top:0;transform:translateX(-50%);width:max-content}
 .phy-hero .cbox{
-  display:flex;align-items:center;gap:8px;height:30px;padding:0 12px 0 5px;
-  border-radius:999px;background:rgba(255,255,255,.95);
+  display:flex;align-items:center;gap:8px;height:28px;padding:0 12px 0 5px;
+  border-radius:999px;background:rgba(255,255,255,.96);
   border:1px solid rgba(24,48,36,.1);
-  box-shadow:0 12px 28px -12px rgba(24,48,36,.35);
-  font-size:13px;font-weight:500;white-space:nowrap;transform:scale(0);transform-origin:50% 0;
+  box-shadow:0 12px 26px -12px rgba(24,48,36,.32);
+  font-size:12.5px;font-weight:500;white-space:nowrap;transform:scale(0);transform-origin:50% 0;
 }
 .phy-hero .cbox .lab{
-  height:20px;padding:0 8px;border-radius:999px;
+  height:19px;padding:0 8px;border-radius:999px;
   background:var(--tint);color:var(--route2);
-  font-size:11px;font-weight:600;line-height:20px;
+  font-size:11px;font-weight:600;line-height:19px;
 }
-.phy-hero .caret{width:1.5px;height:14px;margin-left:-4px;background:var(--route);animation:phy-blink 1s steps(1) infinite}
+.phy-hero .caret{width:1.5px;height:13px;margin-left:-4px;background:var(--route);animation:phy-blink 1s steps(1) infinite}
 @keyframes phy-blink{50%{opacity:0}}
-.phy-hero .crowd{position:absolute;z-index:2;left:0;right:0;pointer-events:none}
-.phy-hero .pw{position:absolute;left:0}
-.phy-hero .pe{width:100%;height:100%;will-change:transform;transform-origin:50% 88%}
+.phy-hero .crowd{
+  position:absolute;z-index:2;left:0;right:0;bottom:0;height:46%;pointer-events:none;
+}
+.phy-hero .pw{position:absolute;left:0;transform-origin:50% 100%;transition:transform .35s cubic-bezier(.3,1.6,.5,1),filter .35s ease}
+.phy-hero .pe{width:100%;height:100%;will-change:transform}
 .phy-hero .hp{position:relative;width:100%;height:100%}
 .phy-hero .ok{
-  position:absolute;left:64%;top:6%;width:22px;height:22px;border-radius:50%;
+  position:absolute;left:62%;top:8%;width:22px;height:22px;border-radius:50%;
   background:var(--route);box-shadow:0 0 0 2.5px #fff;
   display:grid;place-items:center;transform:scale(0);transition:transform .4s cubic-bezier(.3,1.7,.5,1);
 }
 .phy-hero .ok svg{width:12px;height:12px}
 .phy-hero .pw.done .ok{transform:scale(1)}
-.phy-hero .tip{position:absolute;z-index:4;left:0;top:0;pointer-events:none;will-change:transform}
+.phy-hero .tip{position:absolute;z-index:6;left:0;top:0;pointer-events:none;will-change:transform}
 .phy-hero .tip .cen{top:auto;bottom:0}
 .phy-hero .tbox{
-  position:relative;display:flex;align-items:center;gap:8px;height:36px;padding:0 12px 0 7px;
-  border-radius:12px;background:var(--panel);border:1px solid rgba(24,48,36,.12);
-  box-shadow:0 16px 36px -14px rgba(24,48,36,.35);
-  font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;
+  position:relative;display:flex;align-items:center;gap:8px;height:34px;padding:0 12px 0 7px;
+  border-radius:11px;background:var(--panel);border:1px solid rgba(24,48,36,.12);
+  box-shadow:0 16px 34px -14px rgba(24,48,36,.35);
+  font-size:12.5px;font-weight:600;color:var(--ink);white-space:nowrap;
   transform:scale(0);transform-origin:50% 100%;
 }
 .phy-hero .tbox::after{
@@ -220,19 +222,19 @@ const CSS = `
 }
 .phy-hero .tbox.reply{font-weight:500}
 .phy-hero .tg{
-  display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:6px;
-  font-size:12px;font-weight:600;
+  display:inline-flex;align-items:center;height:21px;padding:0 8px;border-radius:6px;
+  font-size:11.5px;font-weight:600;
 }
 .phy-hero .tg.caution{color:#6f4e0c;background:#fbf1d6}
 .phy-hero .tg.route{color:#1b5a3a;background:#d9eee1}
 .phy-hero .tg.plain{color:#2f3f36;background:#e8ece9}
 .phy-hero .sample-caption{
-  position:absolute;z-index:7;left:50%;bottom:10px;transform:translateX(-50%);
-  font-size:12px;color:var(--muted);background:rgba(246,244,238,.85);
-  padding:3px 10px;border-radius:999px;white-space:nowrap;
+  position:absolute;z-index:9;left:50%;bottom:8px;transform:translateX(-50%);
+  font-size:11.5px;color:var(--muted);background:rgba(246,244,238,.92);
+  padding:3px 10px;border-radius:999px;white-space:nowrap;border:1px solid rgba(24,48,36,.08);
 }
 .phy-hero .mobile-pair{
-  display:none;margin:20px auto 0;max-width:340px;flex-direction:column;gap:8px;align-items:center;
+  display:none;margin:18px auto 0;max-width:340px;flex-direction:column;gap:8px;align-items:center;
 }
 .phy-hero .mobile-card{
   width:100%;display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:12px;
@@ -244,17 +246,17 @@ const CSS = `
   display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:20px;
 }
 .phy-hero .sec-card{
-  background:rgba(255,255,255,.78);border:1px solid rgba(24,48,36,.1);
+  background:rgba(255,255,255,.82);border:1px solid rgba(24,48,36,.1);
   border-radius:14px;padding:20px;
 }
 .phy-hero .sec-card h2{margin:0 0 8px;font-size:17px;font-weight:600;color:var(--ink)}
 .phy-hero .sec-card p{margin:0;font-size:14.5px;line-height:1.55;color:var(--muted)}
 @media (max-width:767px){
-  .phy-hero .stage{height:auto;min-height:100vh;padding-bottom:64px}
+  .phy-hero .stage{height:auto;min-height:100vh;padding-bottom:44px}
   .phy-hero .links{display:none}
   .phy-hero .fx,.phy-hero .beacon,.phy-hero .compose{display:none}
   .phy-hero .mobile-pair{display:flex}
-  .phy-hero .crowd{position:relative;top:auto;height:180px;margin-top:16px}
+  .phy-hero .crowd{position:relative;top:auto;bottom:auto;height:260px;margin-top:16px}
 }
 @media (prefers-reduced-motion:reduce){
   .phy-hero *{animation:none!important;transition:none!important}
@@ -274,6 +276,8 @@ export default function LandingHero({
 
     const $ = sel => root.querySelector(sel);
     const stage = $('.stage');
+    const ctas = $('.ctas');
+    const heroCopy = $('.hero-copy');
     const fx = $('.fx');
     const crowd = $('.crowd');
     const beacon = $('.beacon');
@@ -296,46 +300,62 @@ export default function LandingHero({
     const g = fx.getContext('2d');
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-    let W = stage.clientWidth || 1024;
-    let H = stage.clientHeight || 860;
+    let W = stage.clientWidth || 1440;
+    let H = stage.clientHeight || 900;
     let isMobile = W < 768;
-
-    const getLayoutMetrics = () => {
-      const beaconTop = Math.round(H * 0.47);
-      const crowdTop = Math.round(H * 0.6);
-      const crowdH = Math.max(180, H - crowdTop - 28);
-      return {
-        beaconTop,
-        beaconCenterY: beaconTop + 28,
-        composeTop: beaconTop + 66,
-        crowdTop,
-        crowdH
-      };
+    let layout = {
+      beaconTop: 430,
+      beaconCenterY: 456,
+      composeBottom: 525,
+      crowdTop: 495,
+      crowdH: 405
     };
 
-    const applyLayout = () => {
-      W = stage.clientWidth || 1024;
-      H = stage.clientHeight || 860;
+    const measureAndLayout = () => {
+      W = stage.clientWidth || 1440;
+      H = stage.clientHeight || 900;
       isMobile = W < 768;
+
       if (g) {
         fx.width = W * dpr;
         fx.height = H * dpr;
         g.setTransform(dpr, 0, 0, dpr, 0, 0);
       }
-      const m = getLayoutMetrics();
-      if (beacon) beacon.style.top = `${m.beaconTop}px`;
-      if (compose) compose.style.top = `${m.composeTop}px`;
+
+      const stageRect = stage.getBoundingClientRect();
+      const ctasRect = ctas ? ctas.getBoundingClientRect() : null;
+      const copyRect = heroCopy ? heroCopy.getBoundingClientRect() : null;
+
+      const ctasBottom = ctasRect ? ctasRect.bottom - stageRect.top : 360;
+      const copyBottom = copyRect ? copyRect.bottom - stageRect.top : ctasBottom;
+      const beaconTop = Math.round(Math.max(ctasBottom, copyBottom) + 28);
+      const composeTop = beaconTop + 62;
+      const composeBottom = composeTop + 32;
+      const crowdTop = Math.round(H * 0.55);
+      const crowdH = Math.max(240, H - crowdTop);
+
+      layout = {
+        beaconTop,
+        beaconCenterY: beaconTop + 26,
+        composeTop,
+        composeBottom,
+        crowdTop,
+        crowdH
+      };
+
+      if (beacon) beacon.style.top = `${beaconTop}px`;
+      if (compose) compose.style.top = `${composeTop}px`;
       if (!isMobile) {
-        crowd.style.top = `${m.crowdTop}px`;
-        crowd.style.height = `${m.crowdH}px`;
+        crowd.style.top = `${crowdTop}px`;
+        crowd.style.height = `${crowdH}px`;
       } else {
         crowd.style.top = '';
         crowd.style.height = '';
       }
     };
 
-    applyLayout();
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(applyLayout) : null;
+    measureAndLayout();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measureAndLayout) : null;
     if (ro) ro.observe(stage);
 
     const AC = getComputedStyle(root).getPropertyValue('--ac').trim() || '46,125,91';
@@ -343,51 +363,83 @@ export default function LandingHero({
     const al = o => `rgba(${AC},${o})`;
     const ease = k => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
 
-    const figureCount = isMobile ? 5 : 14;
+    const lowCores = typeof navigator !== 'undefined' && navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4;
+
+    // Desktop: 4 overlapping rows (26 people total, or 16 on <=4 cores) filling bottom 45%
+    // Mobile: 2 rows (9 people)
+    const rowSpecs = isMobile
+      ? [
+          { count: 4, scale: 0.72, bottomOffsetPct: 38, blur: 0.9, contrast: 0.65, brightness: 1.08 },
+          { count: 5, scale: 0.92, bottomOffsetPct: -8, blur: 0, contrast: 0.96, brightness: 1 }
+        ]
+      : [
+          { count: lowCores ? 4 : 7, scale: 0.56, bottomOffsetPct: 56, blur: 1.8, contrast: 0.48, brightness: 1.15 },
+          { count: lowCores ? 4 : 7, scale: 0.72, bottomOffsetPct: 34, blur: 0.9, contrast: 0.68, brightness: 1.08 },
+          { count: lowCores ? 4 : 6, scale: 0.88, bottomOffsetPct: 12, blur: 0.3, contrast: 0.88, brightness: 1.02 },
+          { count: lowCores ? 4 : 6, scale: 1.04, bottomOffsetPct: -14, blur: 0, contrast: 1.0, brightness: 1 }
+        ];
+
     const figures = [];
     crowd.innerHTML = '';
+    let globalIdx = 0;
 
-    for (let i = 0; i < figureCount; i++) {
-      const depth = figureCount > 1 ? i / (figureCount - 1) : 0.5;
-      const profile = createFigureProfile(i, depth);
-      const topPct = 18 + depth * 64;
-      const widthPx = (isMobile ? 64 : 84) + depth * (isMobile ? 22 : 48);
-      const heightPx = widthPx * 1.33;
-      const xPct = 7 + ((i * 86) / Math.max(1, figureCount - 1));
+    rowSpecs.forEach((row, rIdx) => {
+      const totalRows = rowSpecs.length;
+      for (let c = 0; c < row.count; c++) {
+        // Put seated figures on left & right edges of row 2/3
+        const isEdgeSeated = !isMobile && rIdx >= 2 && (c === 0 || c === row.count - 1);
+        const profile = createFigureProfile(globalIdx++, rIdx, totalRows, isEdgeSeated);
 
-      const el = document.createElement('div');
-      el.className = 'pw';
-      el.style.cssText = `top:${topPct.toFixed(1)}%;width:${widthPx.toFixed(1)}px;height:${heightPx.toFixed(1)}px;z-index:${Math.round(topPct)};opacity:${(0.55 + depth * 0.45).toFixed(2)}`;
-      el.innerHTML = `<div class="pe"><div class="hp">${buildFigureSvgMarkup(profile)}<i class="ok"><svg viewBox="0 0 24 24"><path fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5"/></svg></i></div></div>`;
-      crowd.appendChild(el);
+        // Staggered horizontal distribution with organic jitter
+        const span = 94;
+        const step = row.count > 1 ? span / (row.count - 1) : 0;
+        const jitter = ((globalIdx * 17) % 7) - 3;
+        const xPct = Math.max(3, Math.min(97, (rIdx % 2 === 1 ? 3 : 5) + c * step + (rIdx % 2 === 1 ? -1.5 : 1.5) + jitter * 0.4));
 
-      const pe = el.firstChild;
-      const hp = pe.firstChild;
-      const svg = hp.querySelector('svg');
-      renderPoseIntoSvg(svg, profile, 0, false);
+        // Base size: front-row SVG is ~340x416px -> head (~18% of height) is ~76px tall at 1440px!
+        const baseH = isMobile ? 220 : 410;
+        const hPx = baseH * row.scale;
+        const wPx = hPx * (180 / 220);
 
-      figures.push({
-        el,
-        pe,
-        hp,
-        svg,
-        profile,
-        topPct,
-        xPct,
-        w: widthPx,
-        h: heightPx,
-        px: (xPct / 100) * W,
-        state: 'idle',
-        reached: false
-      });
-    }
+        const el = document.createElement('div');
+        el.className = 'pw';
+        const baseFilter = `grayscale(1) blur(${row.blur}px) contrast(${row.contrast}) brightness(${row.brightness})`;
+        el.dataset.baseFilter = baseFilter;
+        el.dataset.baseZ = String(10 + rIdx * 20 + c);
+        el.style.cssText = `bottom:${row.bottomOffsetPct}%;width:${wPx.toFixed(1)}px;height:${hPx.toFixed(1)}px;z-index:${el.dataset.baseZ};filter:${baseFilter};`;
+        el.innerHTML = `<div class="pe"><div class="hp">${buildPersonSvgMarkup(profile, false)}<i class="ok"><svg viewBox="0 0 24 24"><path fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5"/></svg></i></div></div>`;
+        crowd.appendChild(el);
+
+        const pe = el.firstChild;
+        const hp = pe.firstChild;
+        const svg = hp.querySelector('svg');
+        animatePersonSvg(svg, profile, 0, false);
+
+        figures.push({
+          el,
+          pe,
+          hp,
+          svg,
+          profile,
+          rowIdx: rIdx,
+          bottomOffsetPct: row.bottomOffsetPct,
+          xPct,
+          w: wPx,
+          h: hPx,
+          px: (xPct / 100) * W,
+          state: 'idle',
+          reached: false
+        });
+      }
+    });
 
     const getHeadPos = p => {
-      const m = getLayoutMetrics();
       const px = (p.xPct / 100) * W;
       p.px = px;
-      const centerY = m.crowdTop + (m.crowdH * p.topPct) / 100;
-      return [px, centerY - p.h * 0.34];
+      const bottomY = layout.crowdTop + layout.crowdH * (1 - p.bottomOffsetPct / 100);
+      const topY = bottomY - p.h;
+      const headY = topY + p.h * 0.255; // head center is ~25.5% from top of viewBox
+      return [px, headY];
     };
 
     const slots = [0, 1, 2].map(() => {
@@ -431,7 +483,7 @@ export default function LandingHero({
     };
 
     const hop = p => {
-      if (A) A(p.hp, { y: [0, -18, 0], scale: [1, 1.05, 1] }, { duration: 0.55, ease: [0.3, 0, 0.3, 1] });
+      if (A) A(p.hp, { y: [0, -14, 0], scale: [1, 1.04, 1] }, { duration: 0.55, ease: [0.3, 0, 0.3, 1] });
     };
 
     const bump = k => {
@@ -447,7 +499,25 @@ export default function LandingHero({
       el.classList.add('hit');
     };
 
-    // Draw rounded-square packet with angle glyph (not a camera/video icon)
+    const lockFigure = (fig, locked) => {
+      if (locked) {
+        fig.state = 'locked';
+        fig.el.style.zIndex = '200';
+        fig.el.style.filter = `drop-shadow(0 0 14px ${al(0.55)})`;
+        fig.el.style.transform = 'scale(1.07)';
+        fig.hp.innerHTML = `${buildPersonSvgMarkup(fig.profile, true)}<i class="ok"><svg viewBox="0 0 24 24"><path fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5"/></svg></i>`;
+        fig.svg = fig.hp.querySelector('svg');
+      } else {
+        fig.state = 'idle';
+        fig.el.classList.remove('done');
+        fig.el.style.zIndex = fig.el.dataset.baseZ;
+        fig.el.style.filter = fig.el.dataset.baseFilter;
+        fig.el.style.transform = 'scale(1)';
+        fig.hp.innerHTML = `${buildPersonSvgMarkup(fig.profile, false)}<i class="ok"><svg viewBox="0 0 24 24"><path fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5"/></svg></i>`;
+        fig.svg = fig.hp.querySelector('svg');
+      }
+    };
+
     const drawAnglePacket = (x, y, rot, sc) => {
       if (!g) return;
       g.save();
@@ -465,7 +535,6 @@ export default function LandingHero({
       g.fill();
       g.shadowBlur = 0;
       g.stroke();
-      // Angle glyph (two rays + arc)
       g.beginPath();
       g.moveTo(6, -5);
       g.lineTo(-6, 5);
@@ -479,9 +548,8 @@ export default function LandingHero({
 
     const drawSequenceArc = (s, age, now, hx, hy) => {
       if (!g || isMobile) return;
-      const m = getLayoutMetrics();
-      const P0 = [W / 2, m.beaconCenterY];
-      const P1 = [(P0[0] + hx) / 2, Math.min(P0[1], hy) - (24 + Math.abs(hx - P0[0]) * 0.06)];
+      const P0 = [W / 2, layout.beaconCenterY];
+      const P1 = [(P0[0] + hx) / 2, Math.max(layout.composeBottom + 10, Math.min(P0[1], hy) - 18)];
       const B = u => {
         const v = 1 - u;
         return [
@@ -503,17 +571,17 @@ export default function LandingHero({
       g.lineCap = 'round';
 
       if (age < 3.75) {
-        const R = s.p.w * 0.25;
+        const R = s.p.w * 0.16;
         const k = Math.min(1, age / 0.5);
         const e = 1 - Math.pow(1 - k, 3);
         g.save();
         g.translate(hx, hy);
         g.rotate(now * 1.1);
-        g.globalAlpha = 0.88 * k;
+        g.globalAlpha = 0.9 * k;
         g.lineWidth = 2;
         g.setLineDash([R * 0.5, R * 0.28]);
         g.beginPath();
-        g.arc(0, 0, R * (2.1 - 1.1 * e), 0, Math.PI * 2);
+        g.arc(0, 0, R * (2.0 - 1.0 * e), 0, Math.PI * 2);
         g.stroke();
         g.restore();
       }
@@ -522,7 +590,7 @@ export default function LandingHero({
         g.save();
         g.lineWidth = 1.25;
         if (age < 3.75) {
-          g.globalAlpha = 0.52;
+          g.globalAlpha = 0.55;
           g.setLineDash([3, 6]);
           g.lineDashOffset = -now * 24;
           seg(0, Math.min(1, age / 0.6), 24);
@@ -533,7 +601,6 @@ export default function LandingHero({
         g.restore();
       }
 
-      // Angle packet flies from locked figure (u=1) -> PhysioSense mark (u=0)
       if (age >= 2.9 && age < 3.75) {
         const u = 1 - ease((age - 2.9) / 0.85);
         const q = B(u);
@@ -547,7 +614,6 @@ export default function LandingHero({
         );
       }
 
-      // Reply travels from PhysioSense mark (u=0) -> figure (u=1)
       if (age >= 5.3 && age < 6.0) {
         const u = ease((age - 5.3) / 0.7);
         const q = B(u);
@@ -570,7 +636,7 @@ export default function LandingHero({
 
     let side = 1;
     let di = 0;
-    let nextAt = 0.5;
+    let nextAt = 0.4;
 
     const pickFigure = () => {
       const activePx = slots.filter(s => s.p).map(s => s.p.px);
@@ -578,9 +644,12 @@ export default function LandingHero({
       let candidates = figures.filter(
         p =>
           p.state === 'idle' &&
-          p.profile.depth >= 0.35 &&
-          Math.abs(p.px - cx) > (isMobile ? 40 : 100) &&
-          activePx.every(ax => Math.abs(ax - p.px) > 220)
+          !p.profile.seated &&
+          p.rowIdx >= 1 &&
+          p.xPct >= 14 &&
+          p.xPct <= 86 &&
+          Math.abs(p.px - cx) > 90 &&
+          activePx.every(ax => Math.abs(ax - p.px) > 240)
       );
       const preferred = candidates.filter(p => (p.px - cx) * side > 0);
       if (preferred.length > 0) candidates = preferred;
@@ -607,9 +676,7 @@ export default function LandingHero({
       slot.st = 0;
       slot.ly = 0;
       nextAt = now + 2.4;
-      fig.state = 'locked';
-      fig.el.style.zIndex = '200';
-      fig.el.style.opacity = '1';
+      lockFigure(fig, true);
     };
 
     let mx = 0;
@@ -620,14 +687,19 @@ export default function LandingHero({
     };
     window.addEventListener('pointermove', onMove, { passive: true });
 
+    let fpsFrames = 0;
+    let fpsAccum = 0;
+    let reducedDensity = false;
+
     const tick = (now, dt, draw) => {
       mx += (tmx - mx) * Math.min(1, dt * 4);
       for (const p of figures) {
+        if (p.el.style.display === 'none') continue;
         const px = (p.xPct / 100) * W - mx * p.profile.depth * W * 0.015;
         p.px = px;
         if (draw) {
-          p.pe.style.transform = `translate3d(${(px - p.w / 2).toFixed(1)}px,${(-p.h / 2).toFixed(1)}px,0)`;
-          renderPoseIntoSvg(p.svg, p.profile, now, p.state === 'locked');
+          p.pe.style.transform = `translate3d(${(px - p.w / 2).toFixed(1)}px,0,0)`;
+          animatePersonSvg(p.svg, p.profile, now, p.state === 'locked');
         }
       }
 
@@ -659,7 +731,7 @@ export default function LandingHero({
             pop(cbox, false);
             comp = null;
           }
-          bump(1.15);
+          bump(1.14);
           hit('p1');
         }
         if (s.st < 4 && a >= 3.75) {
@@ -675,16 +747,13 @@ export default function LandingHero({
         }
         if (s.st < 6 && a >= 6.0) {
           s.st = 6;
-          bump(1.1);
+          bump(1.09);
           p.el.classList.add('done');
         }
         if (s.st < 7 && a >= 6.7) {
           s.st = 7;
           pop(s.box, false);
-          p.state = 'idle';
-          p.el.classList.remove('done');
-          p.el.style.zIndex = String(Math.round(p.topPct));
-          p.el.style.opacity = (0.55 + p.profile.depth * 0.45).toFixed(2);
+          lockFigure(p, false);
         }
         if (a >= 7.1) {
           s.p = null;
@@ -693,15 +762,23 @@ export default function LandingHero({
         if (draw && !isMobile) {
           const [hx, hy] = getHeadPos(p);
           s.hx = hx;
-          s.ty = hy - p.h * 0.18 - 10;
+          // Collision avoidance against hero copy / beacon / compose pill + viewport 16px margin clamping
+          const boxW = Math.max(220, s.box.offsetWidth || 260);
+          const halfW = boxW / 2;
+          const clampedX = Math.max(16 + halfW, Math.min(W - 16 - halfW, hx));
+          const safeMinY = layout.composeBottom + 44;
+          const rawY = hy - p.w * 0.2 - 12;
+          s.ty = Math.max(safeMinY, rawY);
+
           let lift = 0;
           for (const o of slots) {
-            if (o !== s && o.p && o.t0 < s.t0 && Math.abs(o.hx - hx) < 320 && Math.abs(o.ty - s.ty) < 44) {
-              lift = -44;
+            if (o !== s && o.p && o.t0 < s.t0 && Math.abs(o.hx - clampedX) < 300 && Math.abs(o.ty - s.ty) < 42) {
+              lift = -42;
             }
           }
           s.ly += (lift - s.ly) * Math.min(1, dt * 8);
-          s.tip.style.transform = `translate(${hx.toFixed(1)}px,${(s.ty + s.ly).toFixed(1)}px)`;
+          const finalY = Math.max(safeMinY, s.ty + s.ly);
+          s.tip.style.transform = `translate(${clampedX.toFixed(1)}px,${finalY.toFixed(1)}px)`;
           drawSequenceArc(s, a, now, hx, hy);
         }
       }
@@ -730,6 +807,24 @@ export default function LandingHero({
       const dt = Math.min(0.25, Math.max(0, (ms - lastMs) / 1000));
       lastMs = ms;
       simNow += dt;
+
+      if (dt > 0) {
+        fpsFrames += 1;
+        fpsAccum += dt;
+        if (fpsAccum >= 1.5) {
+          const measuredFps = Math.round(fpsFrames / fpsAccum);
+          window.__PHY_HERO_FPS = measuredFps;
+          if (!reducedDensity && measuredFps < 40) {
+            reducedDensity = true;
+            figures.forEach(f => {
+              if (f.rowIdx === 0 && f.state === 'idle') f.el.style.display = 'none';
+            });
+          }
+          fpsFrames = 0;
+          fpsAccum = 0;
+        }
+      }
+
       tick(simNow, dt, true);
       raf = requestAnimationFrame(loop);
     };
@@ -768,7 +863,6 @@ export default function LandingHero({
     }
 
     if (frozen) {
-      // Static accessible frame for reduced-motion or headless snapshot
       let i = 0;
       for (; i < 360; i++) {
         tick(i / 60, 1 / 60, false);
@@ -879,7 +973,7 @@ export default function LandingHero({
         <canvas className="fx" aria-hidden="true" />
         <div className="beacon" aria-hidden="true">
           <div className="btile">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
               <path d="M18 5L6 19h13" />
               <path d="M10.5 13.8A6.5 6.5 0 0 1 13 19" />
             </svg>
