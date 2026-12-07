@@ -2,6 +2,7 @@ const jwt = require('jsonwebtoken');
 const User = require('../db/User');
 const Plan = require('../db/Plan');
 const Exercise = require('../db/Exercise');
+const CaregiverLink = require('../db/CaregiverLink');
 
 const authenticate = (req, res, next) => {
   const token = req.header('Authorization')?.replace('Bearer ', '');
@@ -126,6 +127,24 @@ const verifyExerciseApproved = async (req, res, next) => {
   }
 };
 
+const verifyCaregiverLink = async (req, res, next) => {
+  const patientId = req.params.patientId;
+  if (!patientId) return next();
+  try {
+    const link = await CaregiverLink.findOne({
+      caregiver_id: req.user.id,
+      patient_id: patientId,
+      status: 'approved'
+    });
+    if (!link) {
+      return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'No approved caregiver link for this patient' } });
+    }
+    next();
+  } catch (error) {
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: error.message } });
+  }
+};
+
 module.exports = {
   authenticate,
   requireRole,
@@ -133,5 +152,6 @@ module.exports = {
   verifyDoctorPatientLink,
   verifyPatientPlanOwnership,
   verifyExerciseInPlan,
-  verifyExerciseApproved
+  verifyExerciseApproved,
+  verifyCaregiverLink
 };

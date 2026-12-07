@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import CameraView from './portals/patient/CameraView.jsx';
 import SubmitPersonalExercise from './portals/patient/SubmitPersonalExercise.jsx';
+import CaregiverInvite from './portals/patient/CaregiverInvite.jsx';
 import AuthPortal from './portals/AuthPortal.jsx';
 import DoctorDashboard from './portals/doctor/DoctorDashboard.jsx';
 import AdminDashboard from './portals/admin/AdminDashboard.jsx';
+import CaregiverDashboard from './portals/caregiver/CaregiverDashboard.jsx';
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 
 function AppContent() {
@@ -38,9 +40,16 @@ function AppContent() {
         <div>
           <div style={{ padding: '10px' }}>
             <button onClick={() => setPatientTab('camera')}>Workout Camera</button>{' '}
-            <button onClick={() => setPatientTab('personal')}>Submit Personal Exercise</button>
+            <button onClick={() => setPatientTab('personal')}>Submit Personal Exercise</button>{' '}
+            <button onClick={() => setPatientTab('caregivers')}>Caregivers</button>
           </div>
-          {patientTab === 'camera' ? <CameraView /> : <SubmitPersonalExercise />}
+          {patientTab === 'camera' ? (
+            <CameraView />
+          ) : patientTab === 'personal' ? (
+            <SubmitPersonalExercise />
+          ) : (
+            <CaregiverInvite />
+          )}
         </div>
       ) : user.role === 'doctor' ? (
         user.is_verified ? <DoctorDashboard /> : (
@@ -53,6 +62,8 @@ function AppContent() {
         )
       ) : user.role === 'admin' ? (
         <AdminDashboard />
+      ) : user.role === 'caregiver' ? (
+        <CaregiverDashboard />
       ) : (
         <div style={{ padding: '20px' }}>
           <h2>{user.role} Dashboard</h2>

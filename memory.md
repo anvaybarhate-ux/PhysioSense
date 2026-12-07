@@ -42,9 +42,9 @@
 
 ## 📍 Current Status (always keep this block up to date — overwrite this section only)
 
-- **Current Phase:** Phase 5 / Feature Branch `feat/tracking-robustness` (CV Tracking Robustness & Safety Gates)
-- **Last worked on:** Implemented One-Euro filter (`smoothing_mode = ema | one_euro`, default `ema`), configurable `min_rep_duration_ms` with `injuryProfile` max override, webcam `frameRate` (`ideal: 30, min: 24`) + FPS / `'Slow device'` notice, framing gate (`visibility >= 0.65`, `x/y in [0.05, 0.95]`) with mid-rep abort, 1s readiness check (`visibility >= 0.7`, 3s low-light warning), `pose_model = lite | full` + 100-frame benchmark with `< 20 fps` auto-fallback, and optional `angle_space = 2d | 3d` (`worldLandmarks`) with mixed-space doctor warning.
-- **Next up:** Review `feat/tracking-robustness` and run the in-browser 100-frame `lite` vs `full` benchmark in Chrome.
+- **Current Phase:** Phase 5 / Feature Branch `feat/caregiver-portal` (Read-Only Caregiver Portal)
+- **Last worked on:** Added `'caregiver'` role to `User`, registration (`auth.js`, `AuthPortal.jsx`), and `App.jsx`; added `CaregiverLink` model and `verifyCaregiverLink` middleware; implemented patient invite/revoke + caregiver accept + read-only `/api/caregiver/patients` and `/api/caregiver/patients/:patientId/summary` (with audit logging and no raw landmarks); enforced `requireRole(['patient'])` on `POST /api/sessions`; built unstyled `CaregiverDashboard.jsx` and `CaregiverInvite.jsx`; added `backend/tests/caregiver.test.js` (29/29 tests passing).
+- **Next up:** Review `feat/caregiver-portal` and merge into `main`, or proceed to next Phase 5 feature / Phase 7 polish.
 - **Blocking issues:** None currently
 - **Tracked Follow-up:** Resolved: Doctor-facing "Pending Personal Exercises" approval view is now implemented in `DoctorDashboard.jsx` / `PendingPersonalExercises.jsx`.
 - **Note:** A styled hero component (`PhysioSenseHero.jsx`) and a cream/sage Bolt hero prototype already exist but are intentionally NOT wired into the app yet — they're parked for Phase 7
@@ -52,6 +52,39 @@
 ---
 
 ## Log (newest entries at the top)
+
+### [2026-12-07] — Read-Only Caregiver Portal (`feat/caregiver-portal`)
+**Phase:** Phase 5 (Differentiator — Caregiver Portal)
+**Done by:** Antigravity
+
+**What changed:**
+- **Role & Route Guards (`User.js`, `auth.js`, `sessions.js`, `middleware.js`):** Added `'caregiver'` to `User.role` enum and registration allowlist. Added `requireRole(['patient'])` on `POST /api/sessions` so caregivers cannot reach any patient write routes. Added `verifyCaregiverLink` middleware checking `{ caregiver_id, patient_id, status: 'approved' }`.
+- **CaregiverLink & Invitation Lifecycle (`CaregiverLink.js`, `patient.js`, `caregiver.js`, `server.js`):** Created `CaregiverLink` (`caregiver_id`, `invited_email`, `patient_id`, `status: pending|approved|revoked`, `invited_by`, `created_at`). Added patient routes `GET /api/patient/caregivers`, `POST /api/patient/caregivers/invite`, and `PATCH /api/patient/caregivers/:linkId/revoke`. Added caregiver routes `GET /api/caregiver/invitations`, `PATCH /api/caregiver/invitations/:linkId/accept`, `GET /api/caregiver/patients` (approved only), and `GET /api/caregiver/patients/:patientId/summary` (plan overview, adherence, streak, recent sessions without raw landmarks, and missed-session alert). Audit-logged invite, accept, and revoke.
+- **Unstyled Frontend UIs (`AuthPortal.jsx`, `App.jsx`, `CaregiverDashboard.jsx`, `CaregiverInvite.jsx`):** Added `Caregiver` option to registration, `Caregivers` tab in patient portal (`CaregiverInvite.jsx`), and read-only `CaregiverDashboard.jsx`.
+- **Tests (`backend/tests/caregiver.test.js`):** Verified invite → accept → revoke flow, `403` on pending/revoked links, stripping of `landmark_summary`, `403` when caregiver hits doctor/patient write routes, and audit log entries (29/29 total tests passing).
+
+**Files touched:**
+- `backend/src/auth/middleware.js`
+- `backend/src/db/CaregiverLink.js`, `User.js`
+- `backend/src/routes/auth.js`, `caregiver.js`, `patient.js`, `sessions.js`
+- `backend/src/server.js`
+- `backend/tests/caregiver.test.js`
+- `frontend/src/App.jsx`
+- `frontend/src/portals/AuthPortal.jsx`
+- `frontend/src/portals/caregiver/CaregiverDashboard.jsx`
+- `frontend/src/portals/patient/CaregiverInvite.jsx`
+- `memory.md`
+
+**Why / decisions made:**
+- Stored `invited_email` on `CaregiverLink` so patients can invite caregivers by email before the caregiver registers; upon registration and login, matching pending invites appear in `GET /api/caregiver/invitations`.
+
+**Next steps:**
+- Review `feat/caregiver-portal` and merge into `main`.
+
+**Open issues / questions:**
+- None.
+
+---
 
 ### [2026-12-07] — Tracking Robustness, Framing/Readiness Gates & Optional 3D Angle (`feat/tracking-robustness`)
 **Phase:** Phase 5 (CV Robustness)

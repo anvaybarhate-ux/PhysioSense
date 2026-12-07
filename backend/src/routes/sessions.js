@@ -2,9 +2,9 @@ const express = require('express');
 const router = express.Router();
 const Session = require('../db/Session');
 const { validateAssessmentBreakdown } = require('../utils/validateBreakdown');
-const { authenticate, verifyPatientPlanOwnership, verifyExerciseInPlan } = require('../auth/middleware');
+const { authenticate, requireRole, verifyPatientPlanOwnership, verifyExerciseInPlan } = require('../auth/middleware');
 
-router.post('/', authenticate, verifyPatientPlanOwnership, verifyExerciseInPlan, async (req, res) => {
+router.post('/', authenticate, requireRole(['patient']), verifyPatientPlanOwnership, verifyExerciseInPlan, async (req, res) => {
   try {
     let { plan_id, exercise_id, reps_completed, form_score, breakdown_score, pain_rating, threshold_mode, angle_space, assessment_breakdown, landmark_summary } = req.body;
 
