@@ -42,9 +42,9 @@
 
 ## 📍 Current Status (always keep this block up to date — overwrite this section only)
 
-- **Current Phase:** Phase 5 / Feature Branch `feat/tracking-robustness` (CV Tracking Robustness & Safety Gates)
-- **Last worked on:** Implemented One-Euro filter (`smoothing_mode = ema | one_euro`, default `ema`), configurable `min_rep_duration_ms` with `injuryProfile` max override, webcam `frameRate` (`ideal: 30, min: 24`) + FPS / `'Slow device'` notice, framing gate (`visibility >= 0.65`, `x/y in [0.05, 0.95]`) with mid-rep abort, 1s readiness check (`visibility >= 0.7`, 3s low-light warning), `pose_model = lite | full` + 100-frame benchmark with `< 20 fps` auto-fallback, and optional `angle_space = 2d | 3d` (`worldLandmarks`) with mixed-space doctor warning.
-- **Next up:** Review `feat/tracking-robustness` and run the in-browser 100-frame `lite` vs `full` benchmark in Chrome.
+- **Current Phase:** Phase 5 / Feature Branch `feat/gamification` (Streaks & Private Badges)
+- **Last worked on:** Implemented server-side streak calculation (`current_streak`, `longest_streak`, `total_sessions`) respecting plan-frequency rest days and caller time zones, idempotent `Badge` awarding on `POST /api/sessions` (`First Session`, `3-Day Streak`, `7-Day Streak`, `Perfect Set`, `10 Sessions`, `Full Week`), `GET /api/patient/progress` with `next_badge_hint`, unstyled `PatientProgress.jsx` tab (no leaderboards/comparisons), and `backend/tests/gamification.test.js` (32/32 tests passing).
+- **Next up:** Review `feat/gamification` and merge or proceed to next Phase 5 feature.
 - **Blocking issues:** None currently
 - **Tracked Follow-up:** Resolved: Doctor-facing "Pending Personal Exercises" approval view is now implemented in `DoctorDashboard.jsx` / `PendingPersonalExercises.jsx`.
 - **Note:** A styled hero component (`PhysioSenseHero.jsx`) and a cream/sage Bolt hero prototype already exist but are intentionally NOT wired into the app yet — they're parked for Phase 7
@@ -52,6 +52,38 @@
 ---
 
 ## Log (newest entries at the top)
+
+### [2026-12-07] — Private Streaks & Badges (`feat/gamification`)
+**Phase:** Phase 5 (Differentiator — Gamification)
+**Done by:** Antigravity
+
+**What changed:**
+- **Badge Model & Config (`backend/src/db/Badge.js`, `backend/src/config/badges.js`):** Defined `Badge` schema (`patient_id`, `code`, `awarded_at`) with unique compound index `{ patient_id: 1, code: 1 }`, and badge catalog (`FIRST_SESSION`, `STREAK_3`, `STREAK_7`, `PERFECT_SET`, `TEN_SESSIONS`, `FULL_WEEK`).
+- **Streak & Badge Engine (`backend/src/utils/gamification.js`):** Implemented `calculateStreaks` (derives `current_streak`, `longest_streak`, `total_sessions` from `Session` data only, respecting rest days allowed by `Plan` frequency and caller `timeZone` via `Intl.DateTimeFormat`), `evaluateAndAwardBadges` (idempotent upsert), and `getNextBadgeHint`.
+- **Routes (`backend/src/routes/sessions.js`, `backend/src/routes/patient.js`):** Awarded badges on `POST /api/sessions` (returning `newly_awarded_badges`) and added `GET /api/patient/progress?tz=...` returning streaks, earned badges, and `next_badge_hint` (strictly scoped to `req.user.id`, no leaderboards).
+- **Patient UI (`frontend/src/portals/patient/PatientProgress.jsx`, `App.jsx`, `CameraView.jsx`):** Added unstyled `My Progress` tab showing streaks, total sessions, next badge hint, and earned badges; passed browser `timeZone` on session submit.
+- **Tests (`backend/tests/gamification.test.js`):** Added 4 tests covering daily vs `3x/week` rest days, `UTC`/`America/New_York`/`Asia/Kolkata` timezone boundaries, idempotent badge awarding, and `GET /api/patient/progress` (32/32 total tests passing).
+
+**Files touched:**
+- `backend/src/config/badges.js`
+- `backend/src/db/Badge.js`
+- `backend/src/utils/gamification.js`
+- `backend/src/routes/patient.js`, `sessions.js`
+- `backend/tests/gamification.test.js`
+- `frontend/src/App.jsx`
+- `frontend/src/portals/patient/CameraView.jsx`, `PatientProgress.jsx`
+- `memory.md`
+
+**Why / decisions made:**
+- Used `Intl.DateTimeFormat('en-CA', { timeZone })` for calendar-day grouping so DST transitions and arbitrary IANA time zones work accurately without external date libraries.
+
+**Next steps:**
+- Review `feat/gamification` and merge into `main`.
+
+**Open issues / questions:**
+- None.
+
+---
 
 ### [2026-12-07] — Tracking Robustness, Framing/Readiness Gates & Optional 3D Angle (`feat/tracking-robustness`)
 **Phase:** Phase 5 (CV Robustness)

@@ -530,6 +530,7 @@ export default function CameraView() {
       pain_rating: painValue,
       threshold_mode: summary.assessmentBreakdown.mode_used,
       angle_space: angleSpace,
+      time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
       assessment_breakdown: summary.assessmentBreakdown,
       landmark_summary: summary.landmarkSummary
     };
