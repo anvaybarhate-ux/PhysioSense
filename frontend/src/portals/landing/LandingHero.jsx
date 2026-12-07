@@ -419,14 +419,14 @@ export default function LandingHero({
         el.dataset.baseZ = String(10 + rIdx * 20 + c);
         el.style.cssText = `bottom:${row.bottomOffsetPct}%;width:${wPx.toFixed(1)}px;height:${hPx.toFixed(1)}px;z-index:${el.dataset.baseZ};filter:${baseFilter};`;
 
-        // Use user's reference/peeps SVGs in the farthest row, edge seated slots, and alternating mid-row figures
+        // Use user's reference/peeps SVGs across background, edge seated, and alternating front/mid-row slots
         let peepSrc = null;
         if (rIdx === 0) {
           peepSrc = c % 3 === 0 ? PEEP_FULL[c % PEEP_FULL.length] : PEEP_BUSTS[c % PEEP_BUSTS.length];
         } else if (isEdgeSeated) {
           peepSrc = PEEP_SEATED[(rIdx + c) % PEEP_SEATED.length];
-        } else if (rIdx === 1 && c % 2 === 0) {
-          peepSrc = PEEP_BUSTS[(c + rIdx) % PEEP_BUSTS.length];
+        } else if (c % 2 === 1) {
+          peepSrc = (rIdx + c) % 3 === 0 ? PEEP_FULL[c % PEEP_FULL.length] : PEEP_BUSTS[(c + rIdx) % PEEP_BUSTS.length];
         }
 
         const isAssetPeep = Boolean(peepSrc);
@@ -795,7 +795,7 @@ export default function LandingHero({
           const [hx, hy] = getHeadPos(p);
           s.hx = hx;
           // Collision avoidance against hero copy / beacon / compose pill + viewport 16px margin clamping
-          const boxW = Math.max(220, s.box.offsetWidth || 260);
+          const boxW = Math.max(290, s.box.offsetWidth || 290);
           const halfW = boxW / 2;
           const clampedX = Math.max(16 + halfW, Math.min(W - 16 - halfW, hx));
           const safeMinY = layout.composeBottom + 44;
