@@ -42,9 +42,9 @@
 
 ## 📍 Current Status (always keep this block up to date — overwrite this section only)
 
-- **Current Phase:** `main` (All Phase 5 & Research Feature Branches Merged)
-- **Last worked on:** Merged `feat/injury-limits`, `feat/form-confidence`, `feat/gamification`, `feat/caregiver-portal`, `feat/self-guided`, `feat/longitudinal`, `feat/reminders`, `feat/pdf-report`, `feat/video-calls`, and `research/recording-mode` + `research/temporal-features` + `research/robustness-runner` + `research/video-eval` + `research/metrics-harness` into `main` (66/66 backend tests passing across 35 suites; frontend `vite build` clean).
-- **Next up:** Test all features end-to-end on `main` or proceed to Phase 7 visual polish.
+- **Current Phase:** Phase 7 / Feature Branch `feat/landing-page` (Privacy-First Procedural Physiotherapy Landing Hero)
+- **Last worked on:** Created `frontend/src/portals/landing/proceduralFigures.js` and `frontend/src/portals/landing/LandingHero.jsx` (self-hosted `@fontsource/inter` & `@fontsource/source-serif-4`, `.phy-hero` scoped CSS, 14/5 procedural FK figures looping 6 exercises including seated and cane users, `motion` spring pop-ins + canvas angle-packet arcs, `IntersectionObserver` & `visibilitychange` pausing, `prefers-reduced-motion` support, `React.lazy` at `/` in `App.jsx`), and `backend/tests/landing.test.js` (69/69 tests passing, `LandingHero` isolated into its own Vite chunk).
+- **Next up:** Review `feat/landing-page` and merge into `main`, or continue Phase 7 Tailwind styling.
 - **Blocking issues:** None currently
 - **Tracked Follow-up:** Resolved: Doctor-facing "Pending Personal Exercises" approval view is now implemented in `DoctorDashboard.jsx` / `PendingPersonalExercises.jsx`.
 - **Note:** A styled hero component (`PhysioSenseHero.jsx`) and a cream/sage Bolt hero prototype already exist but are intentionally NOT wired into the app yet — they're parked for Phase 7
@@ -52,6 +52,14 @@
 ---
 
 ## Log (newest entries at the top)
+
+### [2026-12-07] — Privacy-First Procedural Landing Hero (`feat/landing-page`)
+- **Added `frontend/src/portals/landing/proceduralFigures.js` & `LandingHero.jsx`:**
+  - Zero third-party requests and zero camera access; self-hosted `Inter` and `Source Serif 4` via `@fontsource/*`; all CSS scoped under `.phy-hero`.
+  - Procedural forward-kinematics SVG skeletons for 6 exercises (`bicep_curl`, `squat`, `shoulder_abduction`, `seated_knee_extension` on chair, `standing_hip_flexion`, `heel_raise_cane` with cane) across 14 depth-layered figures (5 on `<768px` mobile without canvas arcs).
+  - Animated lock-on ring + pose-overlay dots/lines, form check bubble, compose pill, angle-glyph packet arc to the PhysioSense mark, checkmark, and doctor/voice reply flip with `Illustration: sample feedback, no real patient data` caption.
+  - Performance & A11y: `React.lazy` route at `/` in `App.jsx` (excluded from camera bundle), `IntersectionObserver` + `visibilitychange` pause, `dpr` capped at `2`, `aria-hidden` decorative layers, `prefers-reduced-motion` static frame, keyboard focus-visible outlines.
+- **Verification:** `frontend` `vite build` isolated `LandingHero` into its own lazy chunk (`LandingHero-*.js`); `backend` `npm test` passed **69/69** tests across **36** suites.
 
 ### [2026-12-07] — Merged All Feature & Research Branches into `main`
 - **Merged into `main`:** `feat/injury-limits`, `feat/form-confidence`, `feat/gamification`, `feat/caregiver-portal`, `feat/self-guided`, `feat/longitudinal`, `feat/reminders`, `feat/pdf-report`, `feat/video-calls`, `research/recording-mode`, `research/temporal-features`, `research/robustness-runner`, `research/video-eval`, and `research/metrics-harness`.

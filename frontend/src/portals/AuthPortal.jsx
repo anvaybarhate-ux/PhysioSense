@@ -2,16 +2,16 @@ import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { API_BASE_URL } from '../config/api';
 
-export default function AuthPortal() {
+export default function AuthPortal({ initialMode = 'login', initialRole = 'patient', onBackToHome = null }) {
   const { login } = useAuth();
-  const [mode, setMode] = useState('login'); // 'login' or 'register'
+  const [mode, setMode] = useState(initialMode); // 'login' or 'register'
   const [errorMsg, setErrorMsg] = useState('');
   
   const [formData, setFormData] = useState({
     name: '',
     email: '',
     password: '',
-    role: 'patient'
+    role: initialRole
   });
 
   const handleSubmit = async (e) => {
@@ -67,10 +67,15 @@ export default function AuthPortal() {
         <button type="submit">{mode === 'login' ? 'Log In' : 'Register'}</button>
       </form>
       
-      <div style={{ marginTop: '15px' }}>
+      <div style={{ marginTop: '15px', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
         <button onClick={() => setMode(mode === 'login' ? 'register' : 'login')}>
           {mode === 'login' ? 'Need an account? Register' : 'Already have an account? Log In'}
         </button>
+        {onBackToHome && (
+          <button type="button" onClick={onBackToHome}>
+            Back to Home
+          </button>
+        )}
       </div>
     </div>
   );

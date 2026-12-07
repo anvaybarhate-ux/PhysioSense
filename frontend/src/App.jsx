@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import CameraView from './portals/patient/CameraView.jsx';
 import SubmitPersonalExercise from './portals/patient/SubmitPersonalExercise.jsx';
 import PatientProgress from './portals/patient/PatientProgress.jsx';
@@ -15,9 +15,12 @@ import VideoEvalMode from './portals/research/VideoEvalMode.jsx';
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 import { API_BASE_URL } from './config/api.js';
 
+const LandingHero = lazy(() => import('./portals/landing/LandingHero.jsx'));
+
 function AppContent() {
   const { user, token, logout } = useAuth();
   const [patientTab, setPatientTab] = useState('camera');
+  const [authView, setAuthView] = useState(null); // null | { mode, role }
   const [activeCallRoom, setActiveCallRoom] = useState(null);
   const [joinedCallRoom, setJoinedCallRoom] = useState(null);
   const [researchMode, setResearchMode] = useState(false);
@@ -48,10 +51,25 @@ function AppContent() {
   }, [token, user?.role, joinedCallRoom]);
 
   if (!user) {
+    if (!authView && (typeof window === 'undefined' || window.location.pathname === '/')) {
+      return (
+        <Suspense fallback={<div style={{ padding: '24px' }}>Loading PhysioSense...</div>}>
+          <LandingHero
+            onLogin={() => setAuthView({ mode: 'login', role: 'patient' })}
+            onStartSession={() => setAuthView({ mode: 'register', role: 'patient' })}
+            onForClinicians={() => setAuthView({ mode: 'register', role: 'doctor' })}
+          />
+        </Suspense>
+      );
+    }
     return (
       <div>
         <h1>PhysioSense</h1>
-        <AuthPortal />
+        <AuthPortal
+          initialMode={authView?.mode || 'login'}
+          initialRole={authView?.role || 'patient'}
+          onBackToHome={() => setAuthView(null)}
+        />
       </div>
     );
   }
