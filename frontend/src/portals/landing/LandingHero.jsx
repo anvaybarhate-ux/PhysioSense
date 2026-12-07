@@ -18,6 +18,7 @@ import peepBeardLong from '../../reference/peeps/man-with-beard-and-long-hair.sv
 import peepBust from '../../reference/peeps/people.svg';
 import peepSitWoman from '../../reference/peeps/sitting-woman.svg';
 import peepSitCulture from '../../reference/peeps/woman-sitting-in-japanese-culture.svg';
+import physioLogo from '../../assets/physiosense-logo.svg';
 
 const PEEP_BUSTS = [peepBust, peepBeardLong];
 const PEEP_FULL = [peepGirlShort, peepManLeg];
@@ -117,9 +118,11 @@ const CSS = `
   font-size:20px;font-weight:700;letter-spacing:-.02em;color:var(--ink);text-decoration:none;
 }
 .phy-hero .brand-mark{
-  width:28px;height:28px;border-radius:8px;background:var(--route);
-  display:grid;place-items:center;color:#fff;
+  width:32px;height:32px;border-radius:9px;background:#ffffff;
+  border:1px solid rgba(24,48,36,.12);
+  display:grid;place-items:center;padding:3px;
 }
+.phy-hero .brand-mark img{width:100%;height:100%;display:block}
 .phy-hero .links{display:flex;gap:28px;font-size:14.5px;font-weight:500;color:var(--ink2)}
 .phy-hero .links a{color:inherit;text-decoration:none;opacity:.88;transition:opacity .2s}
 .phy-hero .links a:hover{opacity:1;text-decoration:underline}
@@ -183,10 +186,12 @@ const CSS = `
   width:52px;height:52px;
 }
 .phy-hero .btile{
-  width:100%;height:100%;border-radius:15px;background:var(--route);
-  display:grid;place-items:center;color:#fff;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 0 0 5px rgba(255,255,255,.68),0 0 0 6px rgba(var(--ac),.18),0 16px 30px -12px rgba(var(--ac),.75);
+  width:100%;height:100%;border-radius:15px;background:#ffffff;
+  border:1px solid rgba(var(--ac),.22);padding:6px;
+  display:grid;place-items:center;
+  box-shadow:0 0 0 5px rgba(255,255,255,.68),0 0 0 6px rgba(var(--ac),.18),0 16px 30px -12px rgba(var(--ac),.55);
 }
+.phy-hero .btile img{width:100%;height:100%;display:block}
 .phy-hero .compose{position:absolute;z-index:7;left:50%;pointer-events:none}
 .phy-hero .cen{position:absolute;left:0;top:0;transform:translateX(-50%);width:max-content}
 .phy-hero .cbox{
@@ -948,10 +953,7 @@ export default function LandingHero({
           <div className="in">
             <a className="brand" href="#top">
               <span className="brand-mark" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M18 5L6 19h13" />
-                  <path d="M10.5 13.8A6.5 6.5 0 0 1 13 19" />
-                </svg>
+                <img src={physioLogo} alt="" />
               </span>
               PhysioSense
             </a>
@@ -1005,10 +1007,7 @@ export default function LandingHero({
         <canvas className="fx" aria-hidden="true" />
         <div className="beacon" aria-hidden="true">
           <div className="btile">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M18 5L6 19h13" />
-              <path d="M10.5 13.8A6.5 6.5 0 0 1 13 19" />
-            </svg>
+            <img src={physioLogo} alt="" />
           </div>
         </div>
         <div className="compose" aria-hidden="true">
