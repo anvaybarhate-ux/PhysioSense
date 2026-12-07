@@ -7,6 +7,12 @@ const Exercise = require('../db/Exercise');
 const PatientBaseline = require('../db/PatientBaseline');
 const AuditLog = require('../db/AuditLog');
 const { validateTrackingConfig } = require('../utils/trackingConfig');
+const {
+  INJURY_PROFILES,
+  VALID_INJURY_PROFILES,
+  validateLimitOverrides,
+  computeEffectiveInjuryLimits
+} = require('../config/injuryProfiles');
 const { authenticate, requireRole, requireVerifiedDoctor, verifyDoctorPatientLink, verifyExerciseApproved } = require('../auth/middleware');
 
 // Apply generic doctor auth middleware to all routes in this file
@@ -46,6 +52,11 @@ router.get('/patients', async (req, res) => {
   }
 });
 
+// GET /api/doctor/injury-profiles
+router.get('/injury-profiles', (req, res) => {
+  res.json(INJURY_PROFILES);
+});
+
 // POST /api/doctor/patients/:patientId/plan
 // Creates a new plan, replacing the old one
 router.post('/patients/:patientId/plan', verifyExerciseApproved, async (req, res) => {
@@ -56,6 +67,29 @@ router.post('/patients/:patientId/plan', verifyExerciseApproved, async (req, res
 
     if (!items || !Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Plan must contain at least one exercise' } });
+    }
+
+    // Validate injury_profile and limit_overrides (widening is rejected)
+    const exIds = items.map(i => i.exercise_id);
+    const exDocs = await Exercise.find({ _id: { $in: exIds } });
+    const exMap = new Map(exDocs.map(e => [e._id.toString(), e]));
+
+    for (const item of items) {
+      const profileKey = item.injury_profile || 'none';
+      if (!VALID_INJURY_PROFILES.includes(profileKey)) {
+        return res.status(400).json({ error: { code: 'BAD_REQUEST', message: `Invalid injury_profile: ${profileKey}` } });
+      }
+      const exDoc = exMap.get(String(item.exercise_id));
+      if (exDoc) {
+        const ovCheck = validateLimitOverrides(exDoc, item.limit_overrides);
+        if (!ovCheck.valid) {
+          return res.status(400).json({ error: { code: 'BAD_REQUEST', message: ovCheck.error } });
+        }
+        const eff = computeEffectiveInjuryLimits(exDoc, item);
+        if (Number.isFinite(eff.safe_min) && Number.isFinite(eff.safe_max) && eff.safe_min >= eff.safe_max) {
+          return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Combined injury profile and overrides produce an invalid empty range' } });
+        }
+      }
     }
 
     // Fix 1: Deactivate existing active plans instead of hard deleting, and log the action

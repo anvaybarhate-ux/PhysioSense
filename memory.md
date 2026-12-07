@@ -42,9 +42,9 @@
 
 ## 📍 Current Status (always keep this block up to date — overwrite this section only)
 
-- **Current Phase:** Phase 5 / Feature Branch `feat/tracking-robustness` (CV Tracking Robustness & Safety Gates)
-- **Last worked on:** Implemented One-Euro filter (`smoothing_mode = ema | one_euro`, default `ema`), configurable `min_rep_duration_ms` with `injuryProfile` max override, webcam `frameRate` (`ideal: 30, min: 24`) + FPS / `'Slow device'` notice, framing gate (`visibility >= 0.65`, `x/y in [0.05, 0.95]`) with mid-rep abort, 1s readiness check (`visibility >= 0.7`, 3s low-light warning), `pose_model = lite | full` + 100-frame benchmark with `< 20 fps` auto-fallback, and optional `angle_space = 2d | 3d` (`worldLandmarks`) with mixed-space doctor warning.
-- **Next up:** Review `feat/tracking-robustness` and run the in-browser 100-frame `lite` vs `full` benchmark in Chrome.
+- **Current Phase:** Phase 5 / Feature Branch `feat/injury-limits` (Injury-Profile Safety Limits)
+- **Last worked on:** Added `backend/src/config/injuryProfiles.js` (`none`, `post_op_knee`, `shoulder_impingement`, `low_back_pain`, `elbow_tendinopathy` — marked as DRAFT placeholders requiring physiotherapy review), added `injury_profile` and `limit_overrides` to `Plan` items and `PlanAssignmentForm.jsx`, enforced tightening-only effective limits in `GET /api/patient/plan` and `CameraView.jsx`, recorded `injury_profile` on `Session`, and added `backend/tests/injuryLimits.test.js` (32/32 tests passing).
+- **Next up:** Review `feat/injury-limits` and merge or proceed to next Phase 5 feature.
 - **Blocking issues:** None currently
 - **Tracked Follow-up:** Resolved: Doctor-facing "Pending Personal Exercises" approval view is now implemented in `DoctorDashboard.jsx` / `PendingPersonalExercises.jsx`.
 - **Note:** A styled hero component (`PhysioSenseHero.jsx`) and a cream/sage Bolt hero prototype already exist but are intentionally NOT wired into the app yet — they're parked for Phase 7
@@ -52,6 +52,38 @@
 ---
 
 ## Log (newest entries at the top)
+
+### [2026-12-07] — Injury-Profile Safety Limits (`feat/injury-limits`)
+**Phase:** Phase 5 (Differentiator — Safety Limits per Injury Type)
+**Done by:** Antigravity
+
+**What changed:**
+- **Injury Profiles Config (`backend/src/config/injuryProfiles.js`, `architecture.md`):** Added `INJURY_PROFILES` (`none`, `post_op_knee`, `shoulder_impingement`, `low_back_pain`, `elbow_tendinopathy`) with per-`body_part` adjustments (`safe_max_reduction_deg`, `safe_min_increase_deg`, `min_rep_duration_ms`, `suggested_max_reps_per_set`), `validateLimitOverrides`, and `computeEffectiveInjuryLimits`. Explicitly documented in code comments and `architecture.md` that values are **DRAFT placeholders** requiring physiotherapy review and are not clinical guidance.
+- **Plan & Session Schemas (`Plan.js`, `Session.js`):** Added `injury_profile` and optional `limit_overrides: { safe_min, safe_max }` to `Plan.items`, and `injury_profile` to `Session`.
+- **Routes (`doctor.js`, `patient.js`, `sessions.js`):** Added `GET /api/doctor/injury-profiles`, rejected widening `limit_overrides` with `400` in `POST /api/doctor/patients/:patientId/plan`, enriched `GET /api/patient/plan` items with `effective_limits`, and persisted `injury_profile` on `POST /api/sessions`.
+- **Frontend UI (`PlanAssignmentForm.jsx`, `CameraView.jsx`):** Added `Injury Profile` dropdown and optional `Min°` / `Max°` overrides per exercise row in `PlanAssignmentForm.jsx`. Updated `CameraView.jsx` to apply `effective_limits` (`safe_min`, `safe_max`, `min_rep_duration_ms`) and submit `injury_profile` with each session.
+- **Tests (`backend/tests/injuryLimits.test.js`):** Added 4 tests verifying tightening works, widening is rejected (`400`), non-matching `body_part` changes nothing, `GET /api/patient/plan` returns `effective_limits`, and `POST /api/sessions` records `injury_profile` (32/32 total tests passing).
+
+**Files touched:**
+- `architecture.md`
+- `backend/src/config/injuryProfiles.js`
+- `backend/src/db/Plan.js`, `Session.js`
+- `backend/src/routes/doctor.js`, `patient.js`, `sessions.js`
+- `backend/tests/injuryLimits.test.js`
+- `frontend/src/portals/doctor/PlanAssignmentForm.jsx`
+- `frontend/src/portals/patient/CameraView.jsx`
+- `memory.md`
+
+**Why / decisions made:**
+- Computed `effective_limits` server-side in `GET /api/patient/plan` and enforced tightening-only validation on `POST /api/doctor/patients/:patientId/plan` so an injury profile or override can never widen an exercise's base safety envelope.
+
+**Next steps:**
+- Review `feat/injury-limits` and merge into `main`.
+
+**Open issues / questions:**
+- None.
+
+---
 
 ### [2026-12-07] — Tracking Robustness, Framing/Readiness Gates & Optional 3D Angle (`feat/tracking-robustness`)
 **Phase:** Phase 5 (CV Robustness)

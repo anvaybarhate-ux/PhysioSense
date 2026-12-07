@@ -5,6 +5,7 @@ const Exercise = require('../db/Exercise');
 const Session = require('../db/Session');
 const PatientBaseline = require('../db/PatientBaseline');
 const { computeBaselineMetrics } = require('../utils/baseline');
+const { computeEffectiveInjuryLimits } = require('../config/injuryProfiles');
 const { authenticate, requireRole } = require('../auth/middleware');
 
 router.use(authenticate, requireRole(['patient']));
@@ -17,7 +18,12 @@ router.get('/plan', async (req, res) => {
     if (!activePlan) {
       return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'No active plan found' } });
     }
-    res.json(activePlan);
+    const planObj = activePlan.toObject();
+    planObj.items = planObj.items.map(item => ({
+      ...item,
+      effective_limits: computeEffectiveInjuryLimits(item.exercise_id, item)
+    }));
+    res.json(planObj);
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to fetch plan' } });

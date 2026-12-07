@@ -7,26 +7,36 @@ export default function PlanAssignmentForm({ onSuccess }) {
   
   const [patients, setPatients] = useState([]);
   const [approvedExercises, setApprovedExercises] = useState([]);
+  const [injuryProfiles, setInjuryProfiles] = useState({ none: { label: 'None' } });
   
   const [selectedPatientId, setSelectedPatientId] = useState('');
-  const [items, setItems] = useState([]); // [{ exercise_id, sets, reps, frequency }]
+  const [items, setItems] = useState([]); // [{ exercise_id, sets, reps, frequency, injury_profile, override_min, override_max }]
   
   const [status, setStatus] = useState(''); // 'submitting', 'success', 'error'
   const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
-    const loadPatients = async () => {
+    const loadPatientsAndProfiles = async () => {
       try {
-        const patientsRes = await fetch(`${API_BASE_URL}/api/doctor/patients/all`, {
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
+        const [patientsRes, profilesRes] = await Promise.all([
+          fetch(`${API_BASE_URL}/api/doctor/patients/all`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+          }),
+          fetch(`${API_BASE_URL}/api/doctor/injury-profiles`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+          })
+        ]);
         const patientsData = await patientsRes.json();
         if (patientsRes.ok) setPatients(patientsData);
+        if (profilesRes.ok) {
+          const profilesData = await profilesRes.json();
+          setInjuryProfiles(profilesData);
+        }
       } catch (err) {
         console.error(err);
       }
     };
-    if (token) loadPatients();
+    if (token) loadPatientsAndProfiles();
   }, [token]);
 
   useEffect(() => {
@@ -48,7 +58,10 @@ export default function PlanAssignmentForm({ onSuccess }) {
   }, [token, selectedPatientId]);
 
   const addExerciseRow = () => {
-    setItems([...items, { exercise_id: '', sets: 3, reps: 10, frequency: '3x/week' }]);
+    setItems([
+      ...items,
+      { exercise_id: '', sets: 3, reps: 10, frequency: '3x/week', injury_profile: 'none', override_min: '', override_max: '' }
+    ]);
   };
 
   const removeExerciseRow = (index) => {
@@ -71,6 +84,22 @@ export default function PlanAssignmentForm({ onSuccess }) {
 
     setStatus('submitting');
 
+    const payloadItems = items.map(i => {
+      const entry = {
+        exercise_id: i.exercise_id,
+        sets: i.sets,
+        reps: i.reps,
+        frequency: i.frequency,
+        injury_profile: i.injury_profile || 'none'
+      };
+      if (i.override_min !== '' || i.override_max !== '') {
+        entry.limit_overrides = {};
+        if (i.override_min !== '') entry.limit_overrides.safe_min = Number(i.override_min);
+        if (i.override_max !== '') entry.limit_overrides.safe_max = Number(i.override_max);
+      }
+      return entry;
+    });
+
     try {
       const res = await fetch(`${API_BASE_URL}/api/doctor/patients/${selectedPatientId}/plan`, {
         method: 'POST',
@@ -78,7 +107,7 @@ export default function PlanAssignmentForm({ onSuccess }) {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
-        body: JSON.stringify({ items })
+        body: JSON.stringify({ items: payloadItems })
       });
 
       const data = await res.json();
@@ -150,6 +179,17 @@ export default function PlanAssignmentForm({ onSuccess }) {
                   </select>
                 </label>
                 
+                <label>Injury Profile: 
+                  <select value={item.injury_profile || 'none'} onChange={(e) => updateItem(idx, 'injury_profile', e.target.value)}>
+                    {Object.entries(injuryProfiles).map(([key, prof]) => (
+                      <option key={key} value={key}>{prof.label || key}</option>
+                    ))}
+                  </select>
+                </label>
+
+                <label>Min°: <input type="number" placeholder="auto" value={item.override_min} onChange={(e) => updateItem(idx, 'override_min', e.target.value)} style={{ width: '55px' }} /></label>
+                <label>Max°: <input type="number" placeholder="auto" value={item.override_max} onChange={(e) => updateItem(idx, 'override_max', e.target.value)} style={{ width: '55px' }} /></label>
+
                 <button type="button" onClick={() => removeExerciseRow(idx)} style={{ color: 'red' }}>X</button>
               </div>
             ))}

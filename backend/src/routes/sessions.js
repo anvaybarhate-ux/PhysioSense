@@ -2,11 +2,12 @@ const express = require('express');
 const router = express.Router();
 const Session = require('../db/Session');
 const { validateAssessmentBreakdown } = require('../utils/validateBreakdown');
+const { VALID_INJURY_PROFILES } = require('../config/injuryProfiles');
 const { authenticate, verifyPatientPlanOwnership, verifyExerciseInPlan } = require('../auth/middleware');
 
 router.post('/', authenticate, verifyPatientPlanOwnership, verifyExerciseInPlan, async (req, res) => {
   try {
-    let { plan_id, exercise_id, reps_completed, form_score, breakdown_score, pain_rating, threshold_mode, angle_space, assessment_breakdown, landmark_summary } = req.body;
+    let { plan_id, exercise_id, reps_completed, form_score, breakdown_score, pain_rating, threshold_mode, angle_space, injury_profile, assessment_breakdown, landmark_summary } = req.body;
 
     // Validate required fields
     if (!exercise_id || typeof reps_completed !== 'number' || typeof form_score !== 'number' || typeof pain_rating !== 'number') {
@@ -21,6 +22,11 @@ router.post('/', authenticate, verifyPatientPlanOwnership, verifyExerciseInPlan,
     const angleSpace = angle_space || '2d';
     if (angleSpace !== '2d' && angleSpace !== '3d') {
       return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'angle_space must be 2d or 3d' } });
+    }
+
+    const injuryProfile = injury_profile || 'none';
+    if (!VALID_INJURY_PROFILES.includes(injuryProfile)) {
+      return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Invalid injury_profile' } });
     }
 
     if (assessment_breakdown !== undefined && assessment_breakdown !== null) {
@@ -46,6 +52,7 @@ router.post('/', authenticate, verifyPatientPlanOwnership, verifyExerciseInPlan,
       pain_rating,
       threshold_mode: mode,
       angle_space: angleSpace,
+      injury_profile: injuryProfile,
       assessment_breakdown: assessment_breakdown || null,
       landmark_summary: landmark_summary || []
     });

@@ -181,8 +181,22 @@ export default function CameraView() {
         if (res.ok) {
           const plan = await res.json();
           setActivePlan(plan);
-          // plan.items contains { exercise_id: { _id, name, tracking_config }, sets, reps, frequency }
-          const planExercises = plan.items.map(item => item.exercise_id);
+          // plan.items contains { exercise_id, sets, reps, frequency, injury_profile, effective_limits }
+          const planExercises = plan.items.map(item => {
+            const ex = item.exercise_id;
+            const eff = item.effective_limits;
+            if (!eff) return ex;
+            return {
+              ...ex,
+              injury_profile: eff.injury_profile || item.injury_profile || 'none',
+              tracking_config: {
+                ...ex.tracking_config,
+                safe_min: eff.safe_min ?? ex.tracking_config?.safe_min,
+                safe_max: eff.safe_max ?? ex.tracking_config?.safe_max,
+                min_rep_duration_ms: eff.min_rep_duration_ms ?? ex.tracking_config?.min_rep_duration_ms
+              }
+            };
+          });
           setExercises(planExercises);
           if (planExercises.length > 0) setSelectedExerciseId(planExercises[0]._id);
         } else if (res.status === 404) {
@@ -530,6 +544,7 @@ export default function CameraView() {
       pain_rating: painValue,
       threshold_mode: summary.assessmentBreakdown.mode_used,
       angle_space: angleSpace,
+      injury_profile: selectedExRef.current?.injury_profile || 'none',
       assessment_breakdown: summary.assessmentBreakdown,
       landmark_summary: summary.landmarkSummary
     };
