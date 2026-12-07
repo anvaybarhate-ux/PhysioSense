@@ -42,9 +42,9 @@
 
 ## 📍 Current Status (always keep this block up to date — overwrite this section only)
 
-- **Current Phase:** Phase 5 / Feature Branch `feat/tracking-robustness` (CV Tracking Robustness & Safety Gates)
-- **Last worked on:** Implemented One-Euro filter (`smoothing_mode = ema | one_euro`, default `ema`), configurable `min_rep_duration_ms` with `injuryProfile` max override, webcam `frameRate` (`ideal: 30, min: 24`) + FPS / `'Slow device'` notice, framing gate (`visibility >= 0.65`, `x/y in [0.05, 0.95]`) with mid-rep abort, 1s readiness check (`visibility >= 0.7`, 3s low-light warning), `pose_model = lite | full` + 100-frame benchmark with `< 20 fps` auto-fallback, and optional `angle_space = 2d | 3d` (`worldLandmarks`) with mixed-space doctor warning.
-- **Next up:** Review `feat/tracking-robustness` and run the in-browser 100-frame `lite` vs `full` benchmark in Chrome.
+- **Current Phase:** Phase 5 / Feature Branch `research/recording-mode` (Research Recording Mode & Dataset Export)
+- **Last worked on:** Added `researcher: Boolean` on `User` (seeded `true` on admin and `anvaybarhate@gmail.com` in `seed.js`), `requireResearcherOrAdmin` middleware, `ResearchRecording` collection & `/api/research/recordings` routes (no public route, no video/image/audio allowed), `repPhaseRecords` in `repEngine.js`, unstyled `ResearchRecording.jsx` UI with JSON download, `research/data/schema.json`, `backend/export-research.js` (JSON + flat CSV export to `research/data/raw/`), `.gitignore` exclusions for `research/videos_local/` and media files, and `backend/tests/researchRecording.test.js` (29/29 tests passing).
+- **Next up:** Review `research/recording-mode` and merge into `main`, or proceed to Phase 7 visual polish.
 - **Blocking issues:** None currently
 - **Tracked Follow-up:** Resolved: Doctor-facing "Pending Personal Exercises" approval view is now implemented in `DoctorDashboard.jsx` / `PendingPersonalExercises.jsx`.
 - **Note:** A styled hero component (`PhysioSenseHero.jsx`) and a cream/sage Bolt hero prototype already exist but are intentionally NOT wired into the app yet — they're parked for Phase 7
@@ -52,6 +52,43 @@
 ---
 
 ## Log (newest entries at the top)
+
+### [2026-12-07] — Research Recording Mode (`research/recording-mode`)
+**Phase:** Phase 5 (ML Dataset Recording Mode)
+**Done by:** Antigravity
+
+**What changed:**
+- **Researcher Access & Seed (`User.js`, `auth.js`, `seed.js`, `middleware.js`):** Added `researcher: Boolean` to `User`, included it in JWT/login payloads, seeded `researcher: true` on admin and `anvaybarhate@gmail.com`, and added `requireResearcherOrAdmin` middleware (no public route).
+- **Recording Model & Routes (`ResearchRecording.js`, `research.js`, `server.js`):** Created `ResearchRecording` storing anonymized `subject_id`, `consent`, exercise & environmental metadata (`intended_label`, `viewpoint`, `lighting`, `distance`, `background`, `occlusion`, `threshold_mode`), per-frame 2D/3D landmarks + visibility + `tracked_angle`, and per-rep `start_frame`/`end_frame`/`phase_boundaries`. Rejected any media keys (`video`, `image`, `audio`, etc.) with `400`.
+- **Camera Pipeline & UI (`repEngine.js`, `ResearchRecording.jsx`, `App.jsx`):** Added `repPhaseRecords` to `createRepTracker.getSummary()`. Built `ResearchRecording.jsx` (accessible via `Research Recording` header toggle for `researcher`/`admin` users) with all metadata controls, consent checkbox, live frame/rep counters, save to DB, and `Download JSON` button.
+- **Schema, Export & Gitignore (`research/data/schema.json`, `backend/export-research.js`, `.gitignore`):** Documented dataset format in `schema.json`, built `export-research.js` exporting JSON + flat `reps.csv` (1 row per rep) to `research/data/raw/`, and gitignored `research/videos_local/`, `research/data/raw/`, and media files.
+- **Tests (`backend/tests/researchRecording.test.js`):** Verified `401`/`403` access control, consent & media rejection (`400`), `repPhaseRecords` phase boundaries, and `buildRepCsv` output (29/29 total tests passing).
+
+**Files touched:**
+- `.gitignore`
+- `backend/export-research.js`
+- `backend/seed.js`
+- `backend/src/auth/middleware.js`
+- `backend/src/db/ResearchRecording.js`, `User.js`
+- `backend/src/routes/auth.js`, `research.js`
+- `backend/src/server.js`
+- `backend/tests/researchRecording.test.js`
+- `frontend/src/App.jsx`
+- `frontend/src/cv-engine/repEngine.js`
+- `frontend/src/portals/research/ResearchRecording.jsx`
+- `research/data/schema.json`
+- `memory.md`
+
+**Why / decisions made:**
+- Placed the export script at `backend/export-research.js` so it resolves `mongoose` and `dotenv` from `backend/node_modules` cleanly while writing into `research/data/raw/`.
+
+**Next steps:**
+- Review `research/recording-mode` and merge into `main`.
+
+**Open issues / questions:**
+- None.
+
+---
 
 ### [2026-12-07] — Tracking Robustness, Framing/Readiness Gates & Optional 3D Angle (`feat/tracking-robustness`)
 **Phase:** Phase 5 (CV Robustness)

@@ -588,17 +588,24 @@ export function createRepTracker({
   let currentRepSafe = true;
   let currentRepAngles = { min: 180, max: 0 };
   let secondaryAtTarget = null;
+  let frameCounter = -1;
+  let startExtFrame = null;
+  let flexEnterFrame = null;
   const landmarkSummary = [];
   const repRecords = [];
+  const repPhaseRecords = [];
 
   function abortCurrentRep() {
     repState = 'START';
     currentRepSafe = true;
     currentRepAngles = { min: 180, max: 0 };
     secondaryAtTarget = null;
+    startExtFrame = null;
+    flexEnterFrame = null;
   }
 
   function processFrame(jointAngle, nowMs, secondaryAngle = null) {
+    frameCounter += 1;
     if (jointAngle === null || jointAngle === undefined || !Number.isFinite(jointAngle)) {
       abortCurrentRep();
       return {
@@ -643,11 +650,14 @@ export function createRepTracker({
           currentRepSafe = true;
           currentRepAngles = { min: jointAngle, max: jointAngle };
           secondaryAtTarget = null;
+          startExtFrame = frameCounter;
+          flexEnterFrame = null;
         }
       } else if (repState === 'EXTENDED') {
         if (jointAngle < phaseLow) {
           repState = 'FLEXED';
           repStartTimeMs = nowMs;
+          flexEnterFrame = frameCounter;
         }
       } else if (repState === 'FLEXED') {
         if (jointAngle > phaseHigh) {
@@ -660,6 +670,19 @@ export function createRepTracker({
             if (currentRepSafe) {
               safeRepsCount += 1;
             }
+
+            repPhaseRecords.push({
+              rep_number: reps,
+              start_frame: startExtFrame ?? 0,
+              end_frame: frameCounter,
+              phase_boundaries: {
+                start_ext_frame: startExtFrame ?? 0,
+                flex_enter_frame: flexEnterFrame ?? frameCounter,
+                end_ext_frame: frameCounter
+              }
+            });
+            startExtFrame = frameCounter;
+            flexEnterFrame = null;
 
             completedRepData = {
               rep_number: reps,
@@ -717,6 +740,7 @@ export function createRepTracker({
         assessmentBreakdown,
         landmarkSummary: [...landmarkSummary],
         calibrationReps: [...repRecords],
+        repPhaseRecords: [...repPhaseRecords],
         effectiveRange
       };
     }

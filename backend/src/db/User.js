@@ -6,6 +6,7 @@ const UserSchema = new mongoose.Schema({
   password_hash: { type: String, required: true },
   role: { type: String, enum: ['patient', 'doctor', 'admin'], required: true },
   is_verified: { type: Boolean, default: false },
+  researcher: { type: Boolean, default: false },
   createdAt: { type: Date, default: Date.now }
 });
 

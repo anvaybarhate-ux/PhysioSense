@@ -4,11 +4,13 @@ import SubmitPersonalExercise from './portals/patient/SubmitPersonalExercise.jsx
 import AuthPortal from './portals/AuthPortal.jsx';
 import DoctorDashboard from './portals/doctor/DoctorDashboard.jsx';
 import AdminDashboard from './portals/admin/AdminDashboard.jsx';
+import ResearchRecording from './portals/research/ResearchRecording.jsx';
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 
 function AppContent() {
   const { user, logout } = useAuth();
   const [patientTab, setPatientTab] = useState('camera');
+  const [researchMode, setResearchMode] = useState(false);
 
   if (!user) {
     return (
@@ -24,17 +26,19 @@ function AppContent() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px', background: '#eee' }}>
         <h1>PhysioSense Portal ({user.role})</h1>
         <div>
+          {(user.researcher || user.role === 'admin') && (
+            <button type="button" onClick={() => setResearchMode(!researchMode)} style={{ marginRight: '15px' }}>
+              {researchMode ? 'Exit Research Mode' : 'Research Recording'}
+            </button>
+          )}
           <span style={{ marginRight: '15px' }}>Logged in as: {user.name}</span>
           <button onClick={logout}>Log Out</button>
         </div>
       </div>
-      
-      {/* 
-        Temporary routing logic until full react-router integration in later phases.
-        For Workstream B, if it's a patient we show CameraView.
-        Doctor/Admin views aren't built yet, so just show a placeholder.
-      */}
-      {user.role === 'patient' ? (
+
+      {researchMode && (user.researcher || user.role === 'admin') ? (
+        <ResearchRecording />
+      ) : user.role === 'patient' ? (
         <div>
           <div style={{ padding: '10px' }}>
             <button onClick={() => setPatientTab('camera')}>Workout Camera</button>{' '}

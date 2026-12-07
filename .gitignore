@@ -15,3 +15,17 @@ __pycache__/
 *.pyc
 venv/
 env/
+
+# research local media & raw exports (never commit video/audio/images)
+research/videos_local/
+research/data/raw/
+*.mp4
+*.mov
+*.avi
+*.webm
+*.mkv
+*.wav
+*.mp3
+*.png
+*.jpg
+*.jpeg

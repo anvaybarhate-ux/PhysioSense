@@ -61,12 +61,21 @@ router.post('/login', async (req, res) => {
     }
 
     const token = jwt.sign(
-      { id: user._id, role: user.role, is_verified: user.is_verified },
+      { id: user._id, role: user.role, is_verified: user.is_verified, researcher: Boolean(user.researcher) },
       process.env.JWT_SECRET || 'secret',
       { expiresIn: '30d' }
     );
 
-    res.json({ token, user: { id: user._id, name: user.name, role: user.role, is_verified: user.is_verified } });
+    res.json({
+      token,
+      user: {
+        id: user._id,
+        name: user.name,
+        role: user.role,
+        is_verified: user.is_verified,
+        researcher: Boolean(user.researcher)
+      }
+    });
   } catch (error) {
     console.error('Login error:', error);
     res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Login failed' } });

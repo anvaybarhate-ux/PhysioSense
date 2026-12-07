@@ -25,13 +25,21 @@ const seedData = async () => {
         email: adminEmail,
         password_hash,
         role: 'admin',
-        is_verified: true
+        is_verified: true,
+        researcher: true
       });
       await admin.save();
       console.log(`Created Admin account (${adminEmail})`);
     } else {
+      if (!admin.researcher) {
+        admin.researcher = true;
+        await admin.save();
+      }
       console.log('Admin account already exists.');
     }
+
+    // Seed researcher=true on developer account if present
+    await User.updateOne({ email: 'anvaybarhate@gmail.com' }, { $set: { researcher: true } });
 
     // Upsert Bicep Curl by name so existing _id and plans stay valid
     const curl = await Exercise.findOneAndUpdate(
