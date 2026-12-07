@@ -19,8 +19,43 @@ import peepBust from '../../reference/peeps/people.svg';
 import peepSitWoman from '../../reference/peeps/sitting-woman.svg';
 import peepSitCulture from '../../reference/peeps/woman-sitting-in-japanese-culture.svg';
 import physioLogo from '../../assets/physiosense-logo.svg';
-import { Activity, Compass, LogIn, Play, ShieldCheck, Stethoscope } from 'lucide-react';
-import { Dock, DockIcon, DockItem, DockLabel } from '../../components/ui/dock';
+import { motion, useMotionValue, useSpring, useTransform } from 'motion/react';
+
+const NAV_SPRING = { mass: 0.1, stiffness: 160, damping: 14 };
+const NAV_ITEMS = [
+  { href: '#how-it-works', label: 'How it works' },
+  { href: '#for-patients', label: 'For patients' },
+  { href: '#for-doctors', label: 'For doctors' },
+  { href: '#privacy', label: 'Privacy' }
+];
+
+function DockHoverLink({ href, label, mouseX }) {
+  const linkRef = useRef(null);
+  const focused = useMotionValue(0);
+
+  const mouseDistance = useTransform(mouseX, val => {
+    const rect = linkRef.current?.getBoundingClientRect() ?? { x: 0, width: 0 };
+    return val - rect.x - rect.width / 2;
+  });
+
+  const rawScale = useTransform(mouseDistance, [-110, 0, 110], [1, 1.24, 1]);
+  const focusScale = useTransform(focused, [0, 1], [1, 1.18]);
+  const combinedScale = useTransform([rawScale, focusScale], ([m, f]) => Math.max(m, f));
+  const scale = useSpring(combinedScale, NAV_SPRING);
+  const y = useSpring(useTransform(combinedScale, [1, 1.24], [0, -2.5]), NAV_SPRING);
+
+  return (
+    <motion.a
+      ref={linkRef}
+      href={href}
+      style={{ scale, y, display: 'inline-block', transformOrigin: '50% 60%' }}
+      onFocus={() => focused.set(1)}
+      onBlur={() => focused.set(0)}
+    >
+      {label}
+    </motion.a>
+  );
+}
 
 const PEEP_BUSTS = [peepBust, peepBeardLong];
 const PEEP_FULL = [peepGirlShort, peepManLeg];
@@ -125,9 +160,9 @@ const CSS = `
   display:grid;place-items:center;padding:3px;
 }
 .phy-hero .brand-mark img{width:100%;height:100%;display:block}
-.phy-hero .links{display:flex;gap:28px;font-size:14.5px;font-weight:500;color:var(--ink2)}
-.phy-hero .links a{color:inherit;text-decoration:none;opacity:.88;transition:opacity .2s}
-.phy-hero .links a:hover{opacity:1;text-decoration:underline}
+.phy-hero .links{display:flex;gap:28px;font-size:14.5px;font-weight:500;color:var(--ink2);align-items:center}
+.phy-hero .links a{color:inherit;text-decoration:none;opacity:.88;padding:6px 4px;border-radius:8px;transition:opacity .2s,color .2s}
+.phy-hero .links a:hover,.phy-hero .links a:focus-visible{opacity:1;color:var(--route)}
 .phy-hero .acts{display:flex;align-items:center;gap:8px}
 .phy-hero .btn{
   display:inline-flex;align-items:center;justify-content:center;gap:8px;
@@ -247,13 +282,9 @@ const CSS = `
 .phy-hero .tg.route{color:#1b5a3a;background:#d9eee1}
 .phy-hero .tg.plain{color:#2f3f36;background:#e8ece9}
 .phy-hero .sample-caption{
-  position:absolute;z-index:9;left:50%;bottom:84px;transform:translateX(-50%);
+  position:absolute;z-index:9;left:50%;bottom:8px;transform:translateX(-50%);
   font-size:11.5px;color:var(--muted);background:rgba(246,244,238,.92);
   padding:3px 10px;border-radius:999px;white-space:nowrap;border:1px solid rgba(24,48,36,.08);
-}
-.phy-hero .dock-wrap{
-  position:fixed;z-index:40;bottom:14px;left:50%;transform:translateX(-50%);
-  max-width:calc(100% - 24px);
 }
 .phy-hero .mobile-pair{
   display:none;margin:18px auto 0;max-width:340px;flex-direction:column;gap:8px;align-items:center;
@@ -291,6 +322,7 @@ export default function LandingHero({
   onForClinicians
 }) {
   const rootRef = useRef(null);
+  const navMouseX = useMotionValue(Infinity);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -963,11 +995,15 @@ export default function LandingHero({
               </span>
               PhysioSense
             </a>
-            <nav className="links" aria-label="Primary navigation">
-              <a href="#how-it-works">How it works</a>
-              <a href="#for-patients">For patients</a>
-              <a href="#for-doctors">For doctors</a>
-              <a href="#privacy">Privacy</a>
+            <nav
+              className="links"
+              aria-label="Primary navigation"
+              onMouseMove={e => navMouseX.set(e.clientX)}
+              onMouseLeave={() => navMouseX.set(Infinity)}
+            >
+              {NAV_ITEMS.map(item => (
+                <DockHoverLink key={item.href} href={item.href} label={item.label} mouseX={navMouseX} />
+              ))}
             </nav>
             <div className="acts">
               <button type="button" className="btn ghost" onClick={onLogin}>Log in</button>
@@ -1030,7 +1066,7 @@ export default function LandingHero({
         </div>
       </div>
 
-      <section className="sections" aria-label="Platform overview" style={{ paddingBottom: '110px' }}>
+      <section className="sections" aria-label="Platform overview">
         <article className="sec-card" id="how-it-works">
           <h2>How it works</h2>
           <p>On-device pose landmarks track joint angles, count repetitions, and give real-time voice and visual cues.</p>
@@ -1048,35 +1084,6 @@ export default function LandingHero({
           <p>Webcam frames are processed locally in your browser. Only derived joint angles, rep counts, and scores are saved.</p>
         </article>
       </section>
-
-      <nav className="dock-wrap" aria-label="Quick dock navigation">
-        <Dock>
-          <DockItem href="#how-it-works" ariaLabel="How it works">
-            <DockLabel>How it works</DockLabel>
-            <DockIcon><Compass size="100%" /></DockIcon>
-          </DockItem>
-          <DockItem href="#for-patients" ariaLabel="For patients">
-            <DockLabel>For patients</DockLabel>
-            <DockIcon><Activity size="100%" /></DockIcon>
-          </DockItem>
-          <DockItem href="#for-doctors" ariaLabel="For doctors">
-            <DockLabel>For doctors</DockLabel>
-            <DockIcon><Stethoscope size="100%" /></DockIcon>
-          </DockItem>
-          <DockItem href="#privacy" ariaLabel="Privacy">
-            <DockLabel>Privacy</DockLabel>
-            <DockIcon><ShieldCheck size="100%" /></DockIcon>
-          </DockItem>
-          <DockItem onClick={onLogin} ariaLabel="Log in">
-            <DockLabel>Log in</DockLabel>
-            <DockIcon><LogIn size="100%" /></DockIcon>
-          </DockItem>
-          <DockItem onClick={onStartSession} className="primary" ariaLabel="Get started">
-            <DockLabel>Get started</DockLabel>
-            <DockIcon><Play size="100%" /></DockIcon>
-          </DockItem>
-        </Dock>
-      </nav>
     </div>
   );
 }
