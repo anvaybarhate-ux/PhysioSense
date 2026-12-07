@@ -19,6 +19,7 @@ const patientRoutes = require('./routes/patient');
 const caregiverRoutes = require('./routes/caregiver');
 const notificationRoutes = require('./routes/notifications');
 const { startReminderScheduler } = require('./scheduling/reminders');
+const callsRoutes = require('./routes/calls');
 
 app.use('/api/sessions', sessionRoutes);
 app.use('/api/auth', authRoutes);
@@ -28,6 +29,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/patient', patientRoutes);
 app.use('/api/caregiver', caregiverRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/calls', callsRoutes);
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', mongo: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected' });
